@@ -1,0 +1,114 @@
+package relay
+
+import com.google.gson.Gson
+import com.google.gson.JsonParser
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+
+data class Coaching(val source: String, val task: String, val check: String, val note: String? = null)
+fun interface Coach { fun suggest(goal: String, step: Step, minutes: Int): Coaching }
+
+fun fallback(step: Step, note: String) = Coaching("local", step.outcome,
+    "Keep a reproducible example or test you can run again before marking the step complete.", note)
+
+private const val COACH_INSTRUCTIONS = "You are a programming practice coach. Return a JSON object with two fields: task and check. Give one implementable task and one objective pass check. Use the target skill and fit the session length. Apply transferable skills where useful. Do not claim work is complete. No links, external mutations or personal information. Each field must be a short plain-text sentence."
+
+private val coachSchema = mapOf("type" to "object", "properties" to mapOf(
+    "task" to mapOf("type" to "string"), "check" to mapOf("type" to "string")),
+    "required" to listOf("task", "check"), "additionalProperties" to false)
+
+private fun context(goal: String, step: Step, minutes: Int) = gson.toJson(mapOf(
+    "goal" to goal, "step" to step.name, "baseline" to step.outcome,
+    "transfer" to step.transfer, "session_minutes" to minutes))
+
+private fun parseCoaching(resultText: String, source: String, note: String? = null): Coaching {
+    val result = JsonParser.parseString(resultText).asJsonObject
+    fun bounded(name: String): String {
+        val item = result.getAsJsonPrimitive(name)
+        check(item.isString)
+        return item.asString.trim().also { check(it.length in 12..420) }
+    }
+    return Coaching(source, bounded("task"), bounded("check"), note)
+}
+
+class LocalModelCoach(private val port: Int, private val model: String) : Coach {
+    init {
+        require(port in 1..65535) { "Set a valid RELAY_LOCAL_MODEL_PORT" }
+        require(model.isNotBlank()) { "Set a non-empty RELAY_LOCAL_MODEL" }
+    }
+
+    private val endpoint = URI.create("http://127.0.0.1:$port/v1/chat/completions")
+    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+        .proxy(object : java.net.ProxySelector() {
+            override fun select(uri: URI) = listOf(java.net.Proxy.NO_PROXY)
+            override fun connectFailed(uri: URI, sa: java.net.SocketAddress, ioe: java.io.IOException) = Unit
+        }).build()
+
+    override fun suggest(goal: String, step: Step, minutes: Int): Coaching {
+        val localInstructions = COACH_INSTRUCTIONS + " Example for Python: " +
+            """{"task":"Write a function that returns the first duplicate in a list of IDs.","check":"Assert [5, 2, 5] returns 5 and [5, 2] returns no duplicate."}""" +
+            " Now write different sentences for the stated skill. Do not just repeat the goal or baseline."
+        val exercise = "Goal: $goal\nTarget skill: ${step.name}\nBaseline: ${step.outcome}\n" +
+            "Transferable experience: ${step.transfer ?: "not specified"}\nTime available: $minutes minutes."
+        val body = mapOf("model" to model, "max_tokens" to 190, "temperature" to 0,
+            "response_format" to mapOf("type" to "json_schema", "json_schema" to
+                mapOf("name" to "coaching", "strict" to true, "schema" to coachSchema)),
+            "messages" to listOf(mapOf("role" to "system", "content" to localInstructions),
+                mapOf("role" to "user", "content" to exercise)))
+        return try {
+            val request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(45))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(gson.toJson(body))).build()
+            val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+            check(response.statusCode() in 200..299)
+            val payload = JsonParser.parseString(response.body()).asJsonObject
+            val output = payload.getAsJsonArray("choices").first().asJsonObject
+                .getAsJsonObject("message").get("content").asString
+            parseCoaching(output, "local-model", "Model: $model · generated on this machine.")
+        } catch (failure: InterruptedException) {
+            Thread.currentThread().interrupt()
+            fallback(step, "Local model interrupted. Showing the built-in exercise.")
+        } catch (failure: Exception) {
+            fallback(step, "Local model unavailable. Showing the built-in exercise; your plan and progress are unchanged.")
+        }
+    }
+}
+
+class OpenAiCoach(
+    private val key: String?,
+    private val model: String = "gpt-4.1-mini",
+    private val endpoint: URI = URI.create("https://api.openai.com/v1/responses")
+) : Coach {
+    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build()
+    private val gson = Gson()
+    override fun suggest(goal: String, step: Step, minutes: Int): Coaching {
+        if (key.isNullOrBlank()) return fallback(step, "Live coach not configured. Showing the local exercise.")
+        val body = mapOf(
+            "model" to model, "store" to false, "max_output_tokens" to 300,
+            "instructions" to COACH_INSTRUCTIONS,
+            "input" to context(goal, step, minutes),
+            "text" to mapOf("format" to mapOf("type" to "json_schema", "name" to "coaching",
+                "strict" to true, "schema" to coachSchema)))
+        return try {
+            val request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(10))
+                .header("Authorization", "Bearer $key").header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(gson.toJson(body))).build()
+            val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+            check(response.statusCode() in 200..299)
+            val payload = JsonParser.parseString(response.body()).asJsonObject
+            val resultText = payload.getAsJsonArray("output").asSequence()
+                .map { it.asJsonObject }.filter { it.get("type")?.asString == "message" }
+                .flatMap { it.getAsJsonArray("content").asSequence() }.map { it.asJsonObject }
+                .first { it.get("type")?.asString == "output_text" }.get("text").asString
+            parseCoaching(resultText, "live")
+        } catch (failure: InterruptedException) {
+            Thread.currentThread().interrupt()
+            fallback(step, "Live coach interrupted. Showing the local exercise.")
+        } catch (failure: Exception) {
+            fallback(step, "Live coach unavailable. Showing the local exercise; your plan and progress are unchanged.")
+        }
+    }
+}

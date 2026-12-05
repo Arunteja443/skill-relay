@@ -1,0 +1,162 @@
+package relay
+
+import com.google.gson.Gson
+import com.google.gson.JsonParseException
+import com.google.gson.reflect.TypeToken
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+import java.util.concurrent.Executors
+
+data class State(val profile: Profile? = null, val done: Set<Int> = emptySet())
+data class ProgressChange(val id: Int, val done: Boolean)
+
+val gson = Gson()
+fun loadPlanner(): Planner {
+    val graph = object {}.javaClass.getResourceAsStream("/skills.json")!!.bufferedReader().use {
+        gson.fromJson<List<Skill>>(it, object : TypeToken<List<Skill>>() {}.type)
+    }
+    return Planner(graph.sortedBy(Skill::name))
+}
+
+class FileStates(private val directory: Path) {
+    @Synchronized fun get(id: UUID): State {
+        val target = directory.resolve("$id.json")
+        return if (Files.exists(target)) Files.newBufferedReader(target).use { gson.fromJson(it, State::class.java) } else State()
+    }
+
+    @Synchronized fun update(id: UUID, change: (State) -> State): State {
+        val state = change(get(id))
+        Files.createDirectories(directory)
+        val temp = Files.createTempFile(directory, "pending-", ".tmp")
+        try {
+            Files.writeString(temp, gson.toJson(state))
+            val target = directory.resolve("$id.json")
+            try {
+                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally { Files.deleteIfExists(temp) }
+        return state
+    }
+}
+
+fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, coach: Coach): HttpServer {
+    val server = HttpServer.create(address, 0)
+    server.executor = Executors.newFixedThreadPool(8) { r -> Thread(r, "relay-request").apply { isDaemon = true } }
+    server.createContext("/") { ex ->
+        fun reply(status: Int, value: ByteArray, type: String) {
+            ex.responseHeaders.set("Content-Type", type)
+            ex.responseHeaders.set("X-Content-Type-Options", "nosniff")
+            ex.responseHeaders.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            ex.responseHeaders.set("Referrer-Policy", "no-referrer")
+            ex.responseHeaders.set("Cache-Control", "no-store")
+            ex.sendResponseHeaders(status, value.size.toLong())
+            ex.responseBody.use { it.write(value) }
+        }
+        fun json(status: Int, body: Any) = reply(status, gson.toJson(body).toByteArray(), "application/json; charset=UTF-8")
+        fun error(status: Int, message: String) = json(status, mapOf("error" to message))
+        fun readBody(): String {
+            require(ex.requestHeaders.getFirst("Content-Type")?.substringBefore(';')?.trim() == "application/json") { "Use application/json" }
+            return ex.requestBody.readNBytes(32769).also { require(it.size <= 32768) { "Request too large" } }.decodeToString()
+        }
+        fun profileBody(): Profile {
+            val input = com.google.gson.JsonParser.parseString(readBody()).asJsonObject
+            fun int(name: String, from: com.google.gson.JsonObject = input) =
+                from.getAsJsonPrimitive(name)?.takeIf { it.isNumber }?.asString?.toIntOrNull()
+                    ?: throw IllegalArgumentException("Invalid $name")
+            fun ids(name: String) = input.getAsJsonArray(name)?.map {
+                it.asJsonPrimitive.takeIf { p -> p.isNumber }?.asString?.toIntOrNull()
+                    ?: throw IllegalArgumentException("Invalid $name")
+            }.orEmpty()
+            val known = input.getAsJsonArray("known")?.map {
+                val item = it.asJsonObject
+                Experience(int("id", item), int("level", item))
+            }.orEmpty()
+            return Profile(input.getAsJsonPrimitive("goal")?.takeIf { it.isString }?.asString.orEmpty(),
+                int("months"), int("minutes"), known, ids("add"), ids("remove"))
+        }
+        fun snapshot(state: State) = mapOf("profile" to state.profile, "plan" to state.profile?.let { planner.plan(it, state.done) })
+        try {
+            val path = ex.requestURI.path
+            val method = ex.requestMethod
+            val boundPort = server.address.port
+            val allowedHosts = setOf("127.0.0.1:$boundPort", "localhost:$boundPort")
+            if (ex.requestHeaders.getFirst("Host") !in allowedHosts) {
+                error(403, "Use the local app address")
+            } else if (path == "/api/catalog" && method == "GET") {
+                json(200, mapOf("skills" to planner.skills, "goals" to planner.goals))
+            } else if (path.startsWith("/api/")) {
+                val session = ex.requestHeaders["Cookie"].orEmpty().flatMap { it.split(';') }.map(String::trim)
+                    .firstOrNull { it.startsWith("relay=") }?.substringAfter("=")?.let {
+                        runCatching { UUID.fromString(it.trim('"')) }.getOrNull()
+                    } ?: UUID.randomUUID().also {
+                        ex.responseHeaders.add("Set-Cookie", "relay=$it; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000")
+                    }
+                when (path to method) {
+                    "/api/state" to "GET" -> json(200, snapshot(store.get(session)))
+                    "/api/profile" to "POST" -> {
+                        val profile = profileBody()
+                        planner.plan(profile)
+                        json(200, snapshot(store.update(session) { it.copy(profile = profile) }))
+                    }
+                    "/api/progress" to "POST" -> {
+                        val raw = com.google.gson.JsonParser.parseString(readBody()).asJsonObject
+                        require(raw.getAsJsonPrimitive("done")?.isBoolean == true &&
+                            raw.getAsJsonPrimitive("id")?.let { it.isNumber && it.asString.toIntOrNull() != null } == true) { "Choose a step and progress state" }
+                        val change = gson.fromJson(raw, ProgressChange::class.java)
+                        json(200, snapshot(store.update(session) { state ->
+                            val profile = requireNotNull(state.profile) { "Save a profile first" }
+                            val current = planner.plan(profile, state.done)
+                            val step = requireNotNull(current.steps.find { it.id == change.id }) { "Step is not in the plan" }
+                            require(!change.done || step.done || current.next?.id == step.id) { "Complete the next open step first" }
+                            state.copy(done = if (change.done) state.done + change.id else state.done - change.id)
+                        }))
+                    }
+                    "/api/coach" to "POST" -> {
+                        readBody()
+                        val state = store.get(session)
+                        val profile = requireNotNull(state.profile) { "Save a profile first" }
+                        val step = requireNotNull(planner.plan(profile, state.done).next) { "No incomplete step" }
+                        val result = coach.suggest(planner.goals.first { it.id == profile.goal }.label, step, profile.minutes)
+                        json(200, mapOf("stepId" to step.id, "coaching" to result))
+                    }
+                    else -> error(404, "Not found")
+                }
+            } else if (method == "GET") {
+                val assets = mapOf("/" to ("index.html" to "text/html"), "/app.js" to ("app.js" to "text/javascript"),
+                    "/style.css" to ("style.css" to "text/css"))
+                val asset = assets[path]
+                if (asset == null) error(404, "Not found") else {
+                    val bytes = object {}.javaClass.getResourceAsStream("/web/${asset.first}")!!.use { it.readAllBytes() }
+                    reply(200, bytes, "${asset.second}; charset=UTF-8")
+                }
+            } else error(405, "Method not allowed")
+        } catch (e: IllegalArgumentException) { error(400, e.message ?: "Invalid input")
+        } catch (_: JsonParseException) { error(400, "Invalid JSON")
+        } catch (_: IllegalStateException) { error(400, "Invalid input")
+        } catch (_: ClassCastException) { error(400, "Invalid input")
+        } catch (_: Exception) { error(500, "Could not complete request")
+        } finally { ex.close() }
+    }
+    return server
+}
+fun main() {
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    val root = Path.of(System.getenv("RELAY_DATA") ?: "data")
+    val localModel = System.getenv("RELAY_LOCAL_MODEL")
+    val coach = if (!localModel.isNullOrBlank()) {
+        val rawPort = System.getenv("RELAY_LOCAL_MODEL_PORT") ?: "11434"
+        LocalModelCoach(requireNotNull(rawPort.toIntOrNull()) { "Set a valid RELAY_LOCAL_MODEL_PORT" }, localModel)
+    } else {
+        OpenAiCoach(System.getenv("OPENAI_API_KEY"), System.getenv("OPENAI_MODEL") ?: "gpt-4.1-mini")
+    }
+    val server = makeServer(InetSocketAddress("127.0.0.1", port), loadPlanner(), FileStates(root), coach)
+    server.start()
+    println("Skill Relay: http://127.0.0.1:${server.address.port}")
+}

@@ -1,0 +1,13 @@
+:root{color-scheme:light;--ink:#172622;--muted:#53625c;--paper:#f5f6ee;--white:#fff;--line:#d6ded6;--accent:#185841;--mint:#e5f1e7}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:36px 24px 70px}
+header{margin-bottom:30px}.brand{font-weight:800;letter-spacing:.14em;font-size:14px;color:var(--accent)}.tag{border-left:1px solid var(--line);margin-left:12px;padding-left:12px;color:var(--muted)}
+h1{font-size:clamp(34px,6vw,68px);letter-spacing:-.055em;line-height:1.04;margin:16px 0 8px}header p{font-size:18px;margin:0;color:var(--muted)}h2{margin-top:0;font-size:23px;letter-spacing:-.026em}h3{font-size:16px;margin:18px 0 5px}
+.layout{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:20px;align-items:start}.card{padding:22px;background:var(--white);border:1px solid var(--line);border-radius:16px}
+.row,.actions{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 132px;min-width:0}.actions{margin-top:20px}label{display:block;font-size:14px;font-weight:650;margin-top:10px}
+select,input,button{font:inherit;border:1px solid var(--line);border-radius:8px;min-height:42px;padding:7px 10px;color:var(--ink);background:var(--white)}select,input{width:100%}
+button{cursor:pointer;background:var(--accent);color:white;border-color:var(--accent);font-weight:650}.quiet{background:white;color:var(--accent);border-color:var(--line)}button:disabled{cursor:default;opacity:.62}.quiet:not(.row *){margin-top:7px}
+:focus-visible{outline:3px solid #347b64;outline-offset:2px}
+.tokens{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}.tokens button{font-size:13px;min-height:34px;background:var(--mint);color:var(--ink);border:0;margin:0!important}
+details{border-top:1px solid var(--line);padding-top:10px}summary{cursor:pointer;font-weight:650}.muted,#plan-meta{color:var(--muted);font-size:14px}
+.next,#coaching:not(:empty){border-radius:10px;padding:12px;margin:12px 0;background:var(--mint)}#coaching p{margin:4px 0}#steps{padding-left:23px}#steps li{padding:8px 0;border-bottom:1px solid var(--line)}#steps p{margin:3px 0}#steps button{min-height:34px;font-size:14px}
+#status{min-height:1.5em;margin-bottom:0}.error{color:#9a3222}[hidden]{display:none!important}@media(max-width:780px){main{padding:22px 14px}.layout{grid-template-columns:1fr}.card{padding:16px}}
