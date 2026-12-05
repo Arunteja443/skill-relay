@@ -8,13 +8,14 @@ data class Profile(val goal: String, val months: Int, val minutes: Int, val know
                    val add: List<Int> = emptyList(), val remove: List<Int> = emptyList())
 data class Goal(val id: String, val label: String, val required: List<String>)
 data class Credit(val skill: String, val reason: String)
-data class Step(val id: Int, val name: String, val minutes: Int, val outcome: String, val transfer: String?, val done: Boolean)
+data class Step(val id: Int, val name: String, val minutes: Int, val outcome: String, val transfer: String?, val done: Boolean,
+                val passCheck: String? = null)
 data class Plan(val steps: List<Step>, val credits: List<Credit>, val next: Step?, val minutesLeft: Int,
                 val estimatedSessions: Int, val completedOutsidePlan: Int)
 
 class Planner(val skills: List<Skill>) {
     val goals = listOf(
-        Goal("kotlin-api", "Build a Kotlin REST API", listOf("Git", "Kotlin", "REST API", "PostgreSQL", "Automation Testing", "Docker")),
+        Goal("kotlin-api", "Build a Kotlin REST API", listOf("Kotlin", "Git", "REST API", "PostgreSQL", "Automation Testing", "Docker")),
         Goal("android", "Ship a small Android app", listOf("Git", "Kotlin", "Android", "REST API", "Automation Testing")),
         Goal("ai-engineer", "Build an LLM-powered service", listOf("Git", "TypeScript", "REST API", "Prompt Engineering", "OpenAI API", "RAG"))
     )
@@ -43,12 +44,14 @@ class Planner(val skills: List<Skill>) {
         require((profile.add + profile.remove).all(byId::containsKey)) { "Unknown skill" }
         val levels = profile.known.associate { it.id to it.level }
         val input = (goal.required.map { byName.getValue(it).id } + profile.add).distinct() - profile.remove.toSet()
+        // Kotlin is grouped under Android in the taxonomy, but JVM API practice starts with Kotlin itself.
+        val kotlinApiEntry = if (goal.id == "kotlin-api") byName.getValue("Kotlin").id else null
         val ordered = linkedSetOf<Int>()
         val visiting = mutableSetOf<Int>()
         fun add(id: Int) {
             if (id in ordered) return
             check(visiting.add(id)) { "Cyclic taxonomy" }
-            byId.getValue(id).parentId?.let(::add)
+            if (id != kotlinApiEntry) byId.getValue(id).parentId?.let(::add)
             visiting.remove(id)
             ordered.add(id)
         }
@@ -64,9 +67,22 @@ class Planner(val skills: List<Skill>) {
                 val prior = transfers[skill.name].orEmpty().firstOrNull { name ->
                     byName[name]?.id?.let { (levels[it] ?: 0) >= 2 } == true
                 }
-                val minutes = when { level == 1 -> 30; prior != null -> 40; else -> 60 }
-                Step(id, skill.name, minutes, exercises[skill.name] ?: "Build a tiny example with ${skill.name} and record how you checked it.",
-                    prior?.let { "$it transfers. Skip general repetition, but prove the target skill with the exercise." }, id in done)
+                if (id == kotlinApiEntry) {
+                    Step(id, skill.name, 20,
+                        "In src/test/kotlin/relay/exercise/NormalizeEmail.kt, implement normalizeEmail. " +
+                            "Trim and lowercase the input. Return null for missing or blank input, whitespace inside the address, " +
+                            "or anything without exactly one @ and text on both sides.",
+                        prior?.let {
+                            if (it == "TypeScript") "TypeScript's optional chaining carries over to Kotlin's safe calls."
+                            else "Apply your $it experience with input validation and practise Kotlin's nullable strings."
+                        },
+                        id in done,
+                        "Run mvn -q -P kotlin-practice test-compile exec:java from the project root. Expect PASS: 8 email normalization cases.")
+                } else {
+                    val minutes = when { level == 1 -> 30; prior != null -> 40; else -> 60 }
+                    Step(id, skill.name, minutes, exercises[skill.name] ?: "Build a tiny example with ${skill.name} and record how you checked it.",
+                        prior?.let { "$it transfers. Skip general repetition, but prove the target skill with the exercise." }, id in done)
+                }
             }
         }
         val remaining = steps.filterNot(Step::done).sumOf(Step::minutes)

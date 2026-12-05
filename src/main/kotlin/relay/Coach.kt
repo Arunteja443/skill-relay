@@ -8,30 +8,46 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 
-data class Coaching(val source: String, val task: String, val check: String, val note: String? = null)
+data class Coaching(val source: String, val task: String, val check: String, val note: String? = null,
+                    val hint: String? = null)
 fun interface Coach { fun suggest(goal: String, step: Step, minutes: Int): Coaching }
 
 fun fallback(step: Step, note: String) = Coaching("local", step.outcome,
-    "Keep a reproducible example or test you can run again before marking the step complete.", note)
+    step.passCheck ?: "Keep a reproducible example or test you can run again before marking the step complete.", note)
 
 private const val COACH_INSTRUCTIONS = "You are a programming practice coach. Return a JSON object with two fields: task and check. Give one implementable task and one objective pass check. Use the target skill and fit the session length. Apply transferable skills where useful. Do not claim work is complete. No links, external mutations or personal information. Each field must be a short plain-text sentence."
 
-private val coachSchema = mapOf("type" to "object", "properties" to mapOf(
-    "task" to mapOf("type" to "string"), "check" to mapOf("type" to "string")),
-    "required" to listOf("task", "check"), "additionalProperties" to false)
+private fun hintInstructions(step: Step): String {
+    val framing = step.transfer?.let { "Connect the explanation to this experience: $it" }
+        ?: "Explain it for a Kotlin beginner."
+    return "Return JSON with one string field, hint. Write one short sentence explaining that raw?.trim() " +
+        "trims a non-null Kotlin string and returns null for a null input. $framing " +
+        "Focus on that first move. Omit the rest of the exercise and any commands."
+}
+
+private fun coachingFields(step: Step) = if (step.passCheck != null) listOf("hint") else listOf("task", "check")
+
+private fun coachSchema(step: Step): Map<String, Any> {
+    val fields = coachingFields(step)
+    return mapOf("type" to "object", "properties" to fields.associateWith { mapOf("type" to "string") },
+        "required" to fields, "additionalProperties" to false)
+}
 
 private fun context(goal: String, step: Step, minutes: Int) = gson.toJson(mapOf(
     "goal" to goal, "step" to step.name, "baseline" to step.outcome,
-    "transfer" to step.transfer, "session_minutes" to minutes))
+    "transfer" to step.transfer, "session_minutes" to minutes, "pass_check" to step.passCheck))
 
-private fun parseCoaching(resultText: String, source: String, note: String? = null): Coaching {
+private fun parseCoaching(resultText: String, source: String, step: Step, note: String? = null): Coaching {
     val result = JsonParser.parseString(resultText).asJsonObject
+    check(result.keySet() == coachingFields(step).toSet())
     fun bounded(name: String): String {
         val item = result.getAsJsonPrimitive(name)
         check(item.isString)
         return item.asString.trim().also { check(it.length in 12..420) }
     }
-    return Coaching(source, bounded("task"), bounded("check"), note)
+    val passCheck = step.passCheck
+    return if (passCheck != null) Coaching(source, step.outcome, passCheck, note, hint = bounded("hint"))
+    else Coaching(source, bounded("task"), bounded("check"), note)
 }
 
 class LocalModelCoach(private val port: Int, private val model: String) : Coach {
@@ -48,14 +64,20 @@ class LocalModelCoach(private val port: Int, private val model: String) : Coach 
         }).build()
 
     override fun suggest(goal: String, step: Step, minutes: Int): Coaching {
-        val localInstructions = COACH_INSTRUCTIONS + " Example for Python: " +
-            """{"task":"Write a function that returns the first duplicate in a list of IDs.","check":"Assert [5, 2, 5] returns 5 and [5, 2] returns no duplicate."}""" +
-            " Now write different sentences for the stated skill. Do not just repeat the goal or baseline."
-        val exercise = "Goal: $goal\nTarget skill: ${step.name}\nBaseline: ${step.outcome}\n" +
-            "Transferable experience: ${step.transfer ?: "not specified"}\nTime available: $minutes minutes."
+        val localInstructions = if (step.passCheck != null) hintInstructions(step) else {
+            COACH_INSTRUCTIONS + " Example for Python: " +
+                """{"task":"Write a function that returns the first duplicate in a list of IDs.","check":"Assert [5, 2, 5] returns 5 and [5, 2] returns no duplicate."}""" +
+                " Now write different sentences for the stated skill. Do not just repeat the goal or baseline."
+        }
+        val exercise = if (step.passCheck != null) {
+            "Write the hint about raw?.trim(). Learner background: ${step.transfer ?: "New to Kotlin."}"
+        } else {
+            "Goal: $goal\nTarget skill: ${step.name}\nBaseline: ${step.outcome}\n" +
+                "Transferable experience: ${step.transfer ?: "not specified"}\nTime available: $minutes minutes."
+        }
         val body = mapOf("model" to model, "max_tokens" to 190, "temperature" to 0,
             "response_format" to mapOf("type" to "json_schema", "json_schema" to
-                mapOf("name" to "coaching", "strict" to true, "schema" to coachSchema)),
+                mapOf("name" to "coaching", "strict" to true, "schema" to coachSchema(step))),
             "messages" to listOf(mapOf("role" to "system", "content" to localInstructions),
                 mapOf("role" to "user", "content" to exercise)))
         return try {
@@ -67,7 +89,7 @@ class LocalModelCoach(private val port: Int, private val model: String) : Coach 
             val payload = JsonParser.parseString(response.body()).asJsonObject
             val output = payload.getAsJsonArray("choices").first().asJsonObject
                 .getAsJsonObject("message").get("content").asString
-            parseCoaching(output, "local-model", "Model: $model · generated on this machine.")
+            parseCoaching(output, "local-model", step, "Model: $model · generated on this machine.")
         } catch (failure: InterruptedException) {
             Thread.currentThread().interrupt()
             fallback(step, "Local model interrupted. Showing the built-in exercise.")
@@ -88,10 +110,10 @@ class OpenAiCoach(
         if (key.isNullOrBlank()) return fallback(step, "Live coach not configured. Showing the local exercise.")
         val body = mapOf(
             "model" to model, "store" to false, "max_output_tokens" to 300,
-            "instructions" to COACH_INSTRUCTIONS,
+            "instructions" to if (step.passCheck != null) hintInstructions(step) else COACH_INSTRUCTIONS,
             "input" to context(goal, step, minutes),
             "text" to mapOf("format" to mapOf("type" to "json_schema", "name" to "coaching",
-                "strict" to true, "schema" to coachSchema)))
+                "strict" to true, "schema" to coachSchema(step))))
         return try {
             val request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(10))
                 .header("Authorization", "Bearer $key").header("Content-Type", "application/json")
@@ -103,7 +125,7 @@ class OpenAiCoach(
                 .map { it.asJsonObject }.filter { it.get("type")?.asString == "message" }
                 .flatMap { it.getAsJsonArray("content").asSequence() }.map { it.asJsonObject }
                 .first { it.get("type")?.asString == "output_text" }.get("text").asString
-            parseCoaching(resultText, "live")
+            parseCoaching(resultText, "live", step)
         } catch (failure: InterruptedException) {
             Thread.currentThread().interrupt()
             fallback(step, "Live coach interrupted. Showing the local exercise.")

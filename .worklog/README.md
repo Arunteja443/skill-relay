@@ -50,3 +50,13 @@ Adapted from the official starter template. All entries are about the build, not
 - **Agent's role:** Implemented and tested the new client with synthetic inputs; this is not a claim about the entrant's personal decisions or testing.
 - **Commits:** Locate via `git log --grep='Decision: D4'`.
 - **Verification:** Seven automated tests passed. A real Qwen2.5-0.5B-Instruct Q4_K_M response via llama.cpp b13004 generated a Kotlin REST API exercise with explicit HTTP 400 and 200 checks from the fictional profile. This did not use a hosted key. The hosted API success and error fixtures use a simulated upstream.
+
+### D5. Start the Kotlin REST route with a testable exercise
+- **When / area:** Day 3 / planning and coaching.
+- **Context:** The starter taxonomy groups Kotlin under Android, which put an Android screen first for a server project.
+- **Options considered:** Treat every taxonomy parent as a prerequisite, or allow a targeted exception for learning Kotlin on the JVM.
+- **Choice:** Start the REST route with a 20-minute email normalizer. Keep one Maven pass check for both the coach and the fallback.
+- **Why:** The learner starts with work relevant to the goal and can check their change during a provider outage.
+- **Agent's role:** The entrant asked to keep Skill Relay and directed the agent to fix the first exercise and its pass check.
+- **Commits:** Use `Decision: D5` when applying this change to the original history.
+- **Verification:** Eight application tests passed. The exercise check rejected the starter and passed all eight cases with a completed implementation in a scratch copy. In an HTTP smoke test, local Qwen returned a Kotlin safe-call hint for both fictional profiles. Stopping the model preserved the exercise, pass check, and progress.

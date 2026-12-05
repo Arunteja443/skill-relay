@@ -34,8 +34,24 @@ class RelayTest {
         }
     }
 
+    @Test fun `Kotlin API starts with a runnable Kotlin exercise even for a blank profile`() {
+        for (learner in listOf(profile, profile.copy(known = emptyList()))) {
+            val plan = planner.plan(learner, setOf(skill("Android")))
+            val next = requireNotNull(plan.next)
+            assertEquals(skill("Kotlin"), next.id)
+            assertEquals(20, next.minutes)
+            assertTrue(next.outcome.contains("NormalizeEmail.kt"))
+            assertTrue(next.passCheck!!.contains("-P kotlin-practice test-compile exec:java"))
+            assertTrue(next.passCheck.contains("PASS: 8 email normalization cases"))
+            assertFalse(plan.steps.any { it.id == skill("Android") })
+            assertEquals(1, plan.completedOutsidePlan)
+        }
+        val knownKotlin = profile.copy(known = profile.known + Experience(skill("Kotlin"), 2))
+        assertTrue(planner.plan(knownKotlin).credits.any { it.skill == "Kotlin" })
+    }
+
     @Test fun `transfer shortens exercise but does not grant completion`() {
-        val p = planner.plan(profile)
+        val p = planner.plan(profile.copy(goal = "android"))
         val kotlin = p.steps.first { it.name == "Kotlin" }
         assertEquals(40, kotlin.minutes)
         assertTrue(kotlin.transfer!!.contains("TypeScript"))
@@ -54,7 +70,7 @@ class RelayTest {
     @Test fun `excluding a required parent retains it`() {
         val kotlin = planner.skills.first { it.name == "Kotlin" }
         val parent = requireNotNull(kotlin.parentId)
-        val plan = planner.plan(profile.copy(remove = listOf(parent)))
+        val plan = planner.plan(profile.copy(goal = "android", remove = listOf(parent)))
         assertTrue(plan.steps.any { it.id == parent } || plan.credits.any { it.skill == planner.skills.first { s -> s.id == parent }.name })
     }
 
@@ -84,8 +100,11 @@ class RelayTest {
             val before = res("/api/profile", profile).getAsJsonObject("plan")
             val next = before.getAsJsonObject("next").get("id").asInt
             val later = before.getAsJsonArray("steps").last().asJsonObject.get("id").asInt
+            assertEquals(skill("Kotlin"), next)
             assertEquals(400, req("/api/progress", ProgressChange(later, true)).statusCode())
-            assertEquals("local", res("/api/coach", emptyMap<String,String>()).getAsJsonObject("coaching").get("source").asString)
+            val coaching = res("/api/coach", emptyMap<String, String>()).getAsJsonObject("coaching")
+            assertEquals("local", coaching.get("source").asString)
+            assertEquals(before.getAsJsonObject("next").get("passCheck"), coaching.get("check"))
             assertEquals(before, res("/api/state").getAsJsonObject("plan"))
             val after = res("/api/progress", ProgressChange(next, true)).getAsJsonObject("plan")
             assertNotEquals(next, after.getAsJsonObject("next").get("id").asInt)
@@ -105,10 +124,21 @@ class RelayTest {
         val mode = java.util.concurrent.atomic.AtomicInteger(0)
         val prompt = java.util.concurrent.atomic.AtomicReference<JsonObject>()
         fake.createContext("/v1/responses") { ex ->
-            prompt.set(JsonParser.parseString(ex.requestBody.bufferedReader().readText()).asJsonObject)
-            val fixture = gson.toJson(mapOf("task" to "Use a sealed result to represent two distinct cases.",
-                "check" to "A unit test covers each case without throwing."))
-            val result = when(mode.get()) { 0 -> fixture; 1 -> "{}"; else -> """{"task":5,"check":"This input is not accepted."}""" }
+            val request = JsonParser.parseString(ex.requestBody.bufferedReader().readText()).asJsonObject
+            prompt.set(request)
+            val properties = request.getAsJsonObject("text").getAsJsonObject("format")
+                .getAsJsonObject("schema").getAsJsonObject("properties")
+            val fixture = if (properties.has("hint")) {
+                mapOf("hint" to "Use Kotlin's safe call as you would TypeScript optional chaining.")
+            } else {
+                mapOf("task" to "Use a sealed result to represent two distinct cases.",
+                    "check" to "A unit test covers each case without throwing.")
+            }
+            val result = when (mode.get()) {
+                0 -> gson.toJson(fixture)
+                1 -> "{}"
+                else -> """{"hint":"Use Kotlin nullable strings here.","check":"Invent a different pass check."}"""
+            }
             val output = gson.toJson(mapOf("output" to listOf(
                 mapOf("type" to "reasoning"),
                 mapOf("type" to "message", "content" to listOf(mapOf("type" to "output_text", "text" to result)))
@@ -122,12 +152,25 @@ class RelayTest {
             val coach = OpenAiCoach("test-only-placeholder", endpoint = URI.create("http://127.0.0.1:${fake.address.port}/v1/responses"))
             val live = coach.suggest("Example goal", step, 20)
             assertEquals("live", live.source)
+            assertEquals(step.outcome, live.task)
+            assertEquals(step.passCheck, live.check)
+            assertTrue(live.hint!!.contains("TypeScript"))
             assertFalse(prompt.get().get("store").asBoolean)
-            assertTrue(prompt.get().get("input").asString.contains(step.name))
+            val context = JsonParser.parseString(prompt.get().get("input").asString).asJsonObject
+            assertEquals(step.name, context.get("step").asString)
+            assertEquals(step.passCheck, context.get("pass_check").asString)
+            val genericStep = requireNotNull(planner.plan(profile.copy(goal = "android")).next)
+            val generic = coach.suggest("Example goal", genericStep, 20)
+            assertEquals("live", generic.source)
+            assertEquals("A unit test covers each case without throwing.", generic.check)
             mode.set(1)
-            assertEquals("local", coach.suggest("Example goal", step, 20).source)
+            val unavailable = coach.suggest("Example goal", step, 20)
+            assertEquals("local", unavailable.source)
+            assertEquals(step.passCheck, unavailable.check)
             mode.set(2)
-            assertEquals("local", coach.suggest("Example goal", step, 20).source)
+            val invalid = coach.suggest("Example goal", step, 20)
+            assertEquals("local", invalid.source)
+            assertEquals(step.passCheck, invalid.check)
         } finally { fake.stop(0) }
     }
     @Test fun `local model uses loopback without auth and distinguishes generation from fallback`() {
@@ -137,8 +180,7 @@ class RelayTest {
         model.createContext("/v1/chat/completions") { ex ->
             auth.set(ex.requestHeaders.getFirst("Authorization"))
             incoming.set(JsonParser.parseString(ex.requestBody.bufferedReader().readText()).asJsonObject)
-            val content = gson.toJson(mapOf("task" to "Implement a sealed result for two cases.",
-                "check" to "Run a unit test for each result case."))
+            val content = gson.toJson(mapOf("hint" to "Translate TypeScript optional chaining to Kotlin's safe call operator."))
             val body = gson.toJson(mapOf("choices" to listOf(mapOf("message" to mapOf("content" to content))))).toByteArray()
             ex.sendResponseHeaders(200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
@@ -147,13 +189,18 @@ class RelayTest {
         model.start()
         val step = requireNotNull(planner.plan(profile).next)
         try {
-            assertEquals("local-model", coach.suggest("Example goal", step, 20).source)
+            val result = coach.suggest("Example goal", step, 20)
+            assertEquals("local-model", result.source)
+            assertEquals(step.outcome, result.task)
+            assertEquals(step.passCheck, result.check)
+            assertTrue(result.hint!!.contains("TypeScript"))
             assertNull(auth.get())
             assertEquals("fixture", incoming.get().get("model").asString)
             assertEquals("json_schema", incoming.get().getAsJsonObject("response_format").get("type").asString)
         } finally { model.stop(0) }
         val outage = coach.suggest("Example goal", step, 20)
         assertEquals("local", outage.source)
+        assertEquals(step.passCheck, outage.check)
         assertTrue(outage.note!!.contains("unavailable"))
     }
 }

@@ -50,6 +50,8 @@ function update(snapshot) {
     p.estimatedSessions+" session(s) at your current pace"+(p.completedOutsidePlan?" · "+p.completedOutsidePlan+" earlier completion(s) kept outside this plan":"")+".";
   $("next").replaceChildren(el("strong",p.next?"Next: "+p.next.name:"You're caught up"),
     el("p",p.next?p.next.outcome:"No open steps for this scope. Add a new goal when you're ready."));
+  if(p.next?.passCheck) $("next").append(el("p","Pass check: "+p.next.passCheck));
+  $("coach").textContent=p.next?.passCheck?"Get a coaching hint":"Tailor the next exercise";
   for(const s of p.steps) {
     const li=el("li"), button=el("button",s.done?"Undo completion":"Mark complete","quiet");
     button.disabled=!s.done && p.next?.id!==s.id;
@@ -96,6 +98,7 @@ $("coach").onclick=async()=>{
     const c=result.coaching;
     $("coaching").replaceChildren(el("strong",c.source==="live"?"Live model coaching":c.source==="local-model"?"Local model coaching":"Local exercise"),
       el("p",c.task),el("p","Pass check: "+c.check));
+    if(c.hint)$("coaching").append(el("p","Hint: "+c.hint));
     if(c.note)$("coaching").append(el("p",c.note,"muted"));
   }catch(e){if(token===coachVersion)$("coaching").replaceChildren(el("p",e.message,"error"));}
   finally{if(token===coachVersion)$("coach").disabled=false;}
