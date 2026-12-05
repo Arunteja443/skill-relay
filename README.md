@@ -1,46 +1,62 @@
 # Skill Relay
-Skill Relay maps skills you already have to a concrete next step toward a new stack. It gives earned credit for working knowledge and shortens exercises for transferable skills without claiming proficiency in the target.
 
-**Stack:** Kotlin/JVM 17, Maven, Gson, the JDK HTTP server, and a dependency-free web client. The source graph is the official Proxify starter's `skills.json` from commit `e7d4a6e97c91c90fc458fd1dc63b0005f56b37df`. See [challenge requirements](STARTER-SPEC.md).
+Skill Relay helps developers carry their skills into an unfamiliar stack. Choose a project goal, record what you know, and get a path that explains what you can skip and gives you something concrete to build next.
+
+**Stack** · Kotlin/JVM 17, Maven, Gson, the JDK HTTP server, and a browser client with no build step. Skill IDs come from the [Proxify starter taxonomy](https://github.com/proxify-hackathons/go-beyond-your-stack-starter/tree/e7d4a6e97c91c90fc458fd1dc63b0005f56b37df).
 
 ## Run locally
-Prerequisites: JDK 17 or newer and Maven 3.9. No paid coding-agent plan is required by the challenge.
+
+Install JDK 17 or newer. The wrapper downloads and verifies Maven 3.9.11 on first use. On macOS and Linux, have `unzip` available. On Windows, replace `./mvnw` with `.\mvnw.cmd` in the commands below.
+
 ```sh
-mvn clean test
-mvn compile exec:java
+./mvnw clean test
+./mvnw compile exec:java
 ```
-Open <http://127.0.0.1:8080>. Load the fictional profile, then select **Save and build plan**. There are no frontend build steps. Local state is kept in the ignored `data/` directory and tied to a browser cookie. Use the same browser and URL on restart. Use `PORT` and `RELAY_DATA` for a different local port or data location. This is a local prototype, not a hosted multi-user service.
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Load the fictional profile and save it to see how TypeScript and MySQL experience carry into the Kotlin REST API goal. Core planning and the built-in pass checks work without a model or account.
+
+The app listens on loopback. It stores profiles, scope choices and progress in the ignored `data/` directory and associates them with a browser cookie that refreshes with use. Reopen the same address in the same browser within 90 days to resume. Use `PORT` to pick a different port or `RELAY_DATA` to pick a different state directory.
+
+## Work through a plan
+
+1. **Set your goal and starting point.** Choose the project you want to build, record skill levels, and set your session length. Working REST API experience can cover the API foundation. Working MySQL experience can cover SQL basics while PostgreSQL practice stays on the path.
+2. **Review the gaps and adjust scope.** Include or exclude skills for the current goal. A prerequisite remains when another in-scope skill still depends on it. The Android goal retains Android practice, while the Kotlin REST API goal starts with Kotlin itself.
+3. **Build the next step.** The next-action card puts the task, time estimate and pass check together. Curated project exercises give you a concrete result to verify before marking them complete. Estimates help with planning.
+4. **Continue after a goal change.** Each goal keeps its scope choices. Skill completions carry forward by skill ID, and the plan names completed skills outside the current scope so you can see what stayed with you.
+5. **Ask for coaching.** An optional model can offer a hint for the next exercise. The app keeps the same exercise and check through both a successful model call and a fallback. For skills you add, the check guides you to save evidence for a normal case and an edge case.
 
 ### Try the first Kotlin REST API exercise
 
-The first Kotlin step is a 20-minute email normalization exercise. Open [`NormalizeEmail.kt`](src/test/kotlin/relay/exercise/NormalizeEmail.kt) and replace the starter implementation of `normalizeEmail`. Run the check from the project root:
+Open [NormalizeEmail.kt](src/test/kotlin/relay/exercise/NormalizeEmail.kt) and implement `normalizeEmail`. The exercise takes about 20 minutes and practises handling nullable input before building an endpoint.
 
 ```sh
-mvn -q -P kotlin-practice test-compile exec:java
+./mvnw -q -P kotlin-practice test-compile exec:java
 ```
 
-The starter fails the check until you implement the function. Success prints `PASS: 8 email normalization cases.` The app shows this check before you request coaching, and the coach and fallback repeat it. Mark the step complete in the app after it passes.
+The starter fails the check until you implement the function. Success prints `PASS: 8 email normalization cases.` Then mark Kotlin complete in the app and continue to the next step.
 
-### Optional live coaching
-With the service stopped, set `OPENAI_API_KEY` in your terminal using your secure credential workflow, and optionally set `OPENAI_MODEL` to a model supporting Responses API structured outputs (default `gpt-4.1-mini`). Then rerun the service and select **Get a coaching hint** for the starter exercise or **Tailor the next exercise** for later steps. Provider usage may incur charges. The service sends only the goal label, next exercise, immediate skill context, session length and any built-in pass check. It doesn't send cookies or browser profile records. Model output is shown as plain text and can't change the plan or mark anything done. Without a key, on HTTP failure, on timeout, or on unusable structured output, a labelled local exercise is returned. Do not record, publish, or commit credentials.
+## Optional model coaching
 
-### Optional on-device coaching (no API key)
-You can use a local model server that supports OpenAI-compatible Chat Completions with JSON schema. The app connects only to `127.0.0.1`; it sends no API credential in this mode. Run a model you trust, keep its server on loopback, and do not expose the port.
+### On this machine
 
-For the demo configuration, download [llama.cpp build b13004](https://github.com/ggml-org/llama.cpp/releases/tag/b13004) for your platform and the [Qwen2.5-0.5B-Instruct Q4_K_M model](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF), approximately 0.5 GB. Run these in two terminals, replacing the path to the GGUF file:
+Skill Relay supports a loopback OpenAI-compatible Chat Completions server with JSON schema. For the demo setup, use [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13004) and [Qwen2.5-0.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF), whose weights are about 0.5 GB. Use two terminals and substitute the path to your downloaded model.
+
 ```sh
 llama-server -m /path/to/qwen2.5-0.5b-instruct-q4_k_m.gguf --alias Qwen2.5-0.5B-Instruct --host 127.0.0.1 --port 11434 -ngl 0 -c 2048 -np 1
 ```
+
 ```sh
-RELAY_LOCAL_MODEL=Qwen2.5-0.5B-Instruct mvn compile exec:java
+RELAY_LOCAL_MODEL=Qwen2.5-0.5B-Instruct ./mvnw compile exec:java
 ```
-If you change the local server's port, set `RELAY_LOCAL_MODEL_PORT` to the same port. Requesting coaching shows **Local model coaching** only on a validated model result. Stop the model server (not Skill Relay) and request coaching again to see the **Local exercise** fallback with the previous progress untouched. This is optional; the deterministic app runs without a model.
 
-## What the five capabilities look like
-1. **Skill profile:** choose a role or project goal, set experience and session length, and enter skill levels. Named goal templates keep the MVP scope bounded.
-2. **Gap analysis:** prerequisites start from the supplied skill graph. Kotlin is grouped under Android in the taxonomy. The JVM REST API goal starts with Kotlin itself, and the Android goal retains Android practice. Working skills become credits and transferable knowledge shapes practice. Include or exclude goal skills.
-3. **Learning path:** a prerequisite-first list provides a concrete exercise and time estimate. Session estimates are planning heuristics, not measured learning times.
-4. **Progress:** mark today's step complete and see the next one. Save a changed goal and then return; progress is keyed by skill ID and survives route changes.
-5. **Agent feature:** request a hint on the Kotlin starter exercise or a tailored task plus a pass check on later steps. The labelled fallback leaves progress untouched and retains the known check on the starter exercise.
+Use `RELAY_LOCAL_MODEL_PORT` if your model server listens on a different port. Request coaching and look for **Local model coaching**. Stop the model server while Skill Relay remains running, then request coaching again to see the built-in exercise and pass check. Local mode sends no API credential.
 
-See [demo plan](DEMO.md), [decision log](.worklog/README.md) and [agent config](AGENTS.md).
+### OpenAI Responses API
+
+Set `OPENAI_API_KEY` using your secure credential workflow before starting the app. Optionally set `OPENAI_MODEL` to a model that supports structured outputs. The default is `gpt-4.1-mini`. Provider usage may incur charges.
+
+Coaching receives the next-step context, which can include the goal and an applicable skill transfer. Stored profile records and session cookies stay local. Model results are displayed as text. The application controls the plan and records progress when the learner acts.
+
+## Release provenance
+
+The local repository starts with a source snapshot imported from the historical judge packet and records subsequent changes from decision D5 onward. The packet records abbreviated hashes for the original pre-import history. The corresponding Git objects were unavailable in this workspace, so the local import has its own history. The previous screen recording predates v1.2.0. See the [changelog](CHANGELOG.md), [demo recording plan](DEMO.md), [decision log](.worklog/README.md), and [starter spec](STARTER-SPEC.md).

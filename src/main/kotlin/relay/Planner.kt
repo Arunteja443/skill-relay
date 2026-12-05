@@ -9,9 +9,22 @@ data class Profile(val goal: String, val months: Int, val minutes: Int, val know
 data class Goal(val id: String, val label: String, val required: List<String>)
 data class Credit(val skill: String, val reason: String)
 data class Step(val id: Int, val name: String, val minutes: Int, val outcome: String, val transfer: String?, val done: Boolean,
-                val passCheck: String? = null)
+                val passCheck: String? = null, val exerciseFile: String? = null, val checkCommand: String? = null,
+                val checkExpected: String? = null, val prerequisite: String? = null, val blockedBy: String? = null,
+                @Transient val coachingHint: String? = null)
 data class Plan(val steps: List<Step>, val credits: List<Credit>, val next: Step?, val minutesLeft: Int,
-                val estimatedSessions: Int, val completedOutsidePlan: Int)
+                val estimatedSessions: Int, val completedOutsidePlan: Int, val completedOutside: List<String>,
+                val scopeNotes: List<String>)
+
+private const val KOTLIN_EXERCISE_FILE = "src/test/kotlin/relay/exercise/NormalizeEmail.kt"
+private const val KOTLIN_CHECK_COMMAND = "./mvnw -q -P kotlin-practice test-compile exec:java"
+private const val KOTLIN_CHECK_EXPECTED = "PASS: 8 email normalization cases."
+private val kotlinApiExercise = Exercise(
+    "Implement normalizeEmail. Trim and lowercase the input. Return null for missing or blank input, " +
+        "whitespace inside the address, or anything without exactly one @ and text on both sides.",
+    "Run $KOTLIN_CHECK_COMMAND from the project root. Expect $KOTLIN_CHECK_EXPECTED",
+    "Start with raw?.trim(). It trims a non-null Kotlin string and returns null for a null input."
+)
 
 class Planner(val skills: List<Skill>) {
     val goals = listOf(
@@ -27,15 +40,11 @@ class Planner(val skills: List<Skill>) {
         "Android" to listOf("iOS", "Flutter", "React Native"),
         "Automation Testing" to listOf("Jest", "Playwright", "Cypress")
     )
-    private val exercises = mapOf(
-        "Kotlin" to "Write a null-safe profile parser; test missing and malformed fields.",
-        "REST API" to "Implement a create endpoint and prove its invalid-input response with an integration test.",
-        "PostgreSQL" to "Create a progress table and verify unique skill IDs with a repeated write.",
-        "Docker" to "Build and start your service from a clean container; check it can restart.",
-        "Android" to "Build one screen and verify UI state persists after rotation.",
-        "Automation Testing" to "Write a test that fails before your fix, then passes from a clean setup.",
-        "OpenAI API" to "Make one model call and exercise timeout and invalid-output fallback."
+    private val foundations = mapOf(
+        "API" to listOf("REST API"),
+        "SQL" to listOf("MySQL", "SQLite", "MSSQL", "PostgreSQL")
     )
+
     fun plan(profile: Profile, done: Set<Int> = emptySet()): Plan {
         val goal = requireNotNull(goals.find { it.id == profile.goal }) { "Choose a supported goal" }
         require(profile.months in 0..600 && profile.minutes in 10..180) { "Use 0–600 months and 10–180 minutes per session" }
@@ -46,47 +55,67 @@ class Planner(val skills: List<Skill>) {
         val input = (goal.required.map { byName.getValue(it).id } + profile.add).distinct() - profile.remove.toSet()
         // Kotlin is grouped under Android in the taxonomy, but JVM API practice starts with Kotlin itself.
         val kotlinApiEntry = if (goal.id == "kotlin-api") byName.getValue("Kotlin").id else null
+        fun parent(id: Int) = byId.getValue(id).parentId.takeUnless { id == kotlinApiEntry }
         val ordered = linkedSetOf<Int>()
         val visiting = mutableSetOf<Int>()
         fun add(id: Int) {
             if (id in ordered) return
             check(visiting.add(id)) { "Cyclic taxonomy" }
-            if (id != kotlinApiEntry) byId.getValue(id).parentId?.let(::add)
+            parent(id)?.let(::add)
             visiting.remove(id)
             ordered.add(id)
         }
         input.forEach(::add)
-        val credits = mutableListOf<Credit>()
-        val steps = ordered.mapNotNull { id ->
-            val skill = byId.getValue(id)
-            val level = levels[id] ?: 0
-            if (level >= 2) {
-                credits.add(Credit(skill.name, "Already marked working or advanced."))
-                null
-            } else {
-                val prior = transfers[skill.name].orEmpty().firstOrNull { name ->
-                    byName[name]?.id?.let { (levels[it] ?: 0) >= 2 } == true
-                }
-                if (id == kotlinApiEntry) {
-                    Step(id, skill.name, 20,
-                        "In src/test/kotlin/relay/exercise/NormalizeEmail.kt, implement normalizeEmail. " +
-                            "Trim and lowercase the input. Return null for missing or blank input, whitespace inside the address, " +
-                            "or anything without exactly one @ and text on both sides.",
-                        prior?.let {
-                            if (it == "TypeScript") "TypeScript's optional chaining carries over to Kotlin's safe calls."
-                            else "Apply your $it experience with input validation and practise Kotlin's nullable strings."
-                        },
-                        id in done,
-                        "Run mvn -q -P kotlin-practice test-compile exec:java from the project root. Expect PASS: 8 email normalization cases.")
-                } else {
-                    val minutes = when { level == 1 -> 30; prior != null -> 40; else -> 60 }
-                    Step(id, skill.name, minutes, exercises[skill.name] ?: "Build a tiny example with ${skill.name} and record how you checked it.",
-                        prior?.let { "$it transfers. Skip general repetition, but prove the target skill with the exercise." }, id in done)
+        fun workingSkill(names: List<String>) = names.firstOrNull { name ->
+            byName[name]?.id?.let { (levels[it] ?: 0) >= 2 } == true
+        }
+        val credits = buildMap {
+            for (id in ordered) {
+                val name = byId.getValue(id).name
+                val level = levels[id]
+                val foundation = if (level == null) workingSkill(foundations[name].orEmpty()) else null
+                when {
+                    level != null && level >= 2 -> put(id, Credit(name, "Marked working or advanced in your profile."))
+                    foundation != null -> put(id, Credit(name, "Your working $foundation experience covers the $name basics."))
                 }
             }
         }
+        val readySkills = done + credits.keys
+        val steps = (ordered - credits.keys).map { id ->
+            val name = byId.getValue(id).name
+            val starter = id == kotlinApiEntry
+            val exercise = if (starter) kotlinApiExercise else exercises[name] ?: openPractice(name)
+            val prior = workingSkill(transfers[name].orEmpty())
+            val minutes = when {
+                starter -> 20
+                levels[id] == 1 -> 30
+                prior != null -> 40
+                else -> 60
+            }
+            val transfer = prior?.let {
+                when {
+                    starter && it == "TypeScript" -> "TypeScript's optional chaining carries over to Kotlin's safe calls."
+                    starter -> "Apply your $it validation experience while practising Kotlin's nullable strings."
+                    name == "PostgreSQL" -> "Reuse your $it SQL knowledge. Focus on PostgreSQL's conflict handling."
+                    else -> "Reuse your $it experience to get started. Use the exercise to check the target skill."
+                }
+            }
+            Step(id, name, minutes, exercise.task, transfer, id in done, exercise.passCheck,
+                exerciseFile = KOTLIN_EXERCISE_FILE.takeIf { starter },
+                checkCommand = KOTLIN_CHECK_COMMAND.takeIf { starter },
+                checkExpected = KOTLIN_CHECK_EXPECTED.takeIf { starter },
+                prerequisite = parent(id)?.let { byId.getValue(it).name },
+                blockedBy = generateSequence(parent(id), ::parent)
+                    .lastOrNull { it !in readySkills }?.let { byId.getValue(it).name },
+                coachingHint = exercise.hint)
+        }
+        val outside = (done - ordered).mapNotNull { byId[it]?.name }.sorted()
+        val scopeNotes = (ordered intersect profile.remove.toSet()).mapNotNull { id ->
+            val dependent = ordered.firstOrNull { parent(it) == id } ?: return@mapNotNull null
+            "${byId.getValue(id).name} stays because ${byId.getValue(dependent).name} depends on it."
+        }
         val remaining = steps.filterNot(Step::done).sumOf(Step::minutes)
-        return Plan(steps, credits, steps.firstOrNull { !it.done }, remaining,
-            (remaining + profile.minutes - 1) / profile.minutes, done.count { id -> steps.none { it.id == id } })
+        return Plan(steps, credits.values.toList(), steps.firstOrNull { !it.done }, remaining,
+            (remaining + profile.minutes - 1) / profile.minutes, outside.size, outside, scopeNotes)
     }
 }

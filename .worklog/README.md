@@ -60,3 +60,22 @@ Adapted from the official starter template. All entries are about the build, not
 - **Agent's role:** The entrant asked to keep Skill Relay and directed the agent to fix the first exercise and its pass check.
 - **Commits:** Use `Decision: D5` when applying this change to the original history.
 - **Verification:** Eight application tests passed. The exercise check rejected the starter and passed all eight cases with a completed implementation in a scratch copy. In an HTTP smoke test, local Qwen returned a Kotlin safe-call hint for both fictional profiles. Stopping the model preserved the exercise, pass check, and progress.
+
+### D6. Keep the next exercise, check, and progress in view
+- **When / area:** Day 3 / planning and learner interface.
+- **Context:** Independent reviews found that the first action was buried, scope changes could carry over to an unrelated goal, and generic checks made later steps hard to finish confidently.
+- **Options considered:** Expand plan generation with a model, or improve the graph-based path and give the model a narrow role in coaching each exercise.
+- **Choice:** Surface the next task with its check and credited experience. Keep scope per goal, show progress carried forward, and give curated exercises authored checks and hints.
+- **Why:** A learner can verify the next action and change direction without relying on a model or losing earlier work.
+- **Agent's role:** The entrant asked for refinement, independent agent review loops, and versioned releases. Separate review and implementation passes covered the learner flow, exercises, and release setup.
+- **Commits:** Locate with `git log --grep='Decision: D6'`.
+- **Verification:** Chromium checks covered desktop and mobile, goal changes, restored scope, clipboard copy, concurrent edits, and stale progress recovery. Local Qwen provided separate Kotlin and PostgreSQL hints, and the plan and check stayed available after model shutdown. Claude Code's review identified the session expiry, custom checks, and conflict recovery issues addressed in this release.
+
+### D7. Pin the build and track release provenance
+- **When / area:** Day 3 / build and release.
+- **Context:** The downloaded judge packet contains a source snapshot and a text commit listing. A clean machine also needs a Maven installation before it can try the exercise.
+- **Options considered:** Keep updating the loose archive, or record the imported snapshot and later changes separately and pin the Maven version.
+- **Choice:** Tag the imported packet separately from the versioned refinements and add a Maven Wrapper.
+- **Why:** Reviewers can reproduce the build and compare releases. The imported snapshot remains distinguishable from the original contest history.
+- **Agent's role:** Reviewed the packet provenance, added the wrapper, and checked a fresh build.
+- **Commits:** Locate with `git log --grep='Decision: D7'`.

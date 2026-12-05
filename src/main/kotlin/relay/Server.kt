@@ -1,7 +1,9 @@
 package relay
 
 import com.google.gson.Gson
+import com.google.gson.JsonArray
 import com.google.gson.JsonParseException
+import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -11,9 +13,20 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 
-data class State(val profile: Profile? = null, val done: Set<Int> = emptySet())
-data class ProgressChange(val id: Int, val done: Boolean)
+data class SavedScope(val add: List<Int>, val remove: List<Int>)
+data class State(val profile: Profile? = null, val done: Set<Int> = emptySet(),
+                 val scopes: Map<String, SavedScope>? = null)
+data class ProgressChange(val id: Int, val done: Boolean, val expectedGoal: String? = null)
+
+private const val SESSION_IDLE_SECONDS = 90 * 24 * 60 * 60
+private class ProgressConflict(message: String) : RuntimeException(message)
+
+private fun State.savedScopes(): Map<String, SavedScope> {
+    val current = profile ?: return scopes.orEmpty()
+    return scopes.orEmpty() + (current.goal to SavedScope(current.add, current.remove))
+}
 
 val gson = Gson()
 fun loadPlanner(): Planner {
@@ -26,7 +39,15 @@ fun loadPlanner(): Planner {
 class FileStates(private val directory: Path) {
     @Synchronized fun get(id: UUID): State {
         val target = directory.resolve("$id.json")
-        return if (Files.exists(target)) Files.newBufferedReader(target).use { gson.fromJson(it, State::class.java) } else State()
+        if (!Files.exists(target)) return State()
+        val saved = Files.newBufferedReader(target).use { JsonParser.parseReader(it).asJsonObject }
+        val profile = saved.get("profile")?.takeUnless { it.isJsonNull }?.asJsonObject
+        if (profile != null) {
+            for (field in listOf("add", "remove")) {
+                if (profile.get(field)?.isJsonNull != false) profile.add(field, JsonArray())
+            }
+        }
+        return gson.fromJson(saved, State::class.java)
     }
 
     @Synchronized fun update(id: UUID, change: (State) -> State): State {
@@ -48,6 +69,7 @@ class FileStates(private val directory: Path) {
 
 fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, coach: Coach): HttpServer {
     val server = HttpServer.create(address, 0)
+    val coachingSlots = Semaphore(2)
     server.executor = Executors.newFixedThreadPool(8) { r -> Thread(r, "relay-request").apply { isDaemon = true } }
     server.createContext("/") { ex ->
         fun reply(status: Int, value: ByteArray, type: String) {
@@ -81,7 +103,8 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
             return Profile(input.getAsJsonPrimitive("goal")?.takeIf { it.isString }?.asString.orEmpty(),
                 int("months"), int("minutes"), known, ids("add"), ids("remove"))
         }
-        fun snapshot(state: State) = mapOf("profile" to state.profile, "plan" to state.profile?.let { planner.plan(it, state.done) })
+        fun snapshot(state: State) = mapOf("profile" to state.profile,
+            "plan" to state.profile?.let { planner.plan(it, state.done) }, "scopes" to state.savedScopes())
         try {
             val path = ex.requestURI.path
             val method = ex.requestMethod
@@ -95,15 +118,17 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                 val session = ex.requestHeaders["Cookie"].orEmpty().flatMap { it.split(';') }.map(String::trim)
                     .firstOrNull { it.startsWith("relay=") }?.substringAfter("=")?.let {
                         runCatching { UUID.fromString(it.trim('"')) }.getOrNull()
-                    } ?: UUID.randomUUID().also {
-                        ex.responseHeaders.add("Set-Cookie", "relay=$it; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000")
-                    }
+                    } ?: UUID.randomUUID()
+                ex.responseHeaders.add("Set-Cookie", "relay=$session; HttpOnly; SameSite=Strict; Path=/; Max-Age=$SESSION_IDLE_SECONDS")
                 when (path to method) {
                     "/api/state" to "GET" -> json(200, snapshot(store.get(session)))
                     "/api/profile" to "POST" -> {
                         val profile = profileBody()
                         planner.plan(profile)
-                        json(200, snapshot(store.update(session) { it.copy(profile = profile) }))
+                        json(200, snapshot(store.update(session) { state ->
+                            state.copy(profile = profile, scopes = state.savedScopes() +
+                                (profile.goal to SavedScope(profile.add, profile.remove)))
+                        }))
                     }
                     "/api/progress" to "POST" -> {
                         val raw = com.google.gson.JsonParser.parseString(readBody()).asJsonObject
@@ -111,10 +136,16 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                             raw.getAsJsonPrimitive("id")?.let { it.isNumber && it.asString.toIntOrNull() != null } == true) { "Choose a step and progress state" }
                         val change = gson.fromJson(raw, ProgressChange::class.java)
                         json(200, snapshot(store.update(session) { state ->
-                            val profile = requireNotNull(state.profile) { "Save a profile first" }
+                            val profile = state.profile ?: throw ProgressConflict("Save a profile before recording progress.")
+                            if (change.expectedGoal != null && change.expectedGoal != profile.goal) {
+                                throw ProgressConflict("The saved goal changed. Review the current plan before recording progress.")
+                            }
                             val current = planner.plan(profile, state.done)
-                            val step = requireNotNull(current.steps.find { it.id == change.id }) { "Step is not in the plan" }
-                            require(!change.done || step.done || current.next?.id == step.id) { "Complete the next open step first" }
+                            val step = current.steps.find { it.id == change.id }
+                                ?: throw ProgressConflict("That step is outside the saved plan.")
+                            if (change.done && !step.done && current.next?.id != step.id) {
+                                throw ProgressConflict("Complete the current next step before this one.")
+                            }
                             state.copy(done = if (change.done) state.done + change.id else state.done - change.id)
                         }))
                     }
@@ -123,7 +154,15 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                         val state = store.get(session)
                         val profile = requireNotNull(state.profile) { "Save a profile first" }
                         val step = requireNotNull(planner.plan(profile, state.done).next) { "No incomplete step" }
-                        val result = coach.suggest(planner.goals.first { it.id == profile.goal }.label, step, profile.minutes)
+                        val result = if (coachingSlots.tryAcquire()) {
+                            try {
+                                coach.suggest(planner.goals.first { it.id == profile.goal }.label, step, profile.minutes)
+                            } finally {
+                                coachingSlots.release()
+                            }
+                        } else {
+                            fallback(step, "The coach is busy. Here is the built-in exercise and hint.")
+                        }
                         json(200, mapOf("stepId" to step.id, "coaching" to result))
                     }
                     else -> error(404, "Not found")
@@ -137,6 +176,7 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                     reply(200, bytes, "${asset.second}; charset=UTF-8")
                 }
             } else error(405, "Method not allowed")
+        } catch (e: ProgressConflict) { error(409, e.message ?: "The saved plan changed")
         } catch (e: IllegalArgumentException) { error(400, e.message ?: "Invalid input")
         } catch (_: JsonParseException) { error(400, "Invalid JSON")
         } catch (_: IllegalStateException) { error(400, "Invalid input")

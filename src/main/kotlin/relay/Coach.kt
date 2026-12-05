@@ -13,16 +13,15 @@ data class Coaching(val source: String, val task: String, val check: String, val
 fun interface Coach { fun suggest(goal: String, step: Step, minutes: Int): Coaching }
 
 fun fallback(step: Step, note: String) = Coaching("local", step.outcome,
-    step.passCheck ?: "Keep a reproducible example or test you can run again before marking the step complete.", note)
+    step.passCheck ?: "Run your example from a clean start and record the result that demonstrates ${step.name}.",
+    note, hint = step.coachingHint)
 
 private const val COACH_INSTRUCTIONS = "You are a programming practice coach. Return a JSON object with two fields: task and check. Give one implementable task and one objective pass check. Use the target skill and fit the session length. Apply transferable skills where useful. Do not claim work is complete. No links, external mutations or personal information. Each field must be a short plain-text sentence."
 
 private fun hintInstructions(step: Step): String {
-    val framing = step.transfer?.let { "Connect the explanation to this experience: $it" }
-        ?: "Explain it for a Kotlin beginner."
-    return "Return JSON with one string field, hint. Write one short sentence explaining that raw?.trim() " +
-        "trims a non-null Kotlin string and returns null for a null input. $framing " +
-        "Focus on that first move. Omit the rest of the exercise and any commands."
+    return "Return JSON with one string field, hint. Give a short, accurate nudge using the approved technique. " +
+        "Explain how to begin the ${step.name} exercise. Where prior experience is supplied, connect that first move to it. " +
+        "Keep the task and its pass check intact. Omit full solutions, shell commands, links, and completion claims."
 }
 
 private fun coachingFields(step: Step) = if (step.passCheck != null) listOf("hint") else listOf("task", "check")
@@ -36,6 +35,11 @@ private fun coachSchema(step: Step): Map<String, Any> {
 private fun context(goal: String, step: Step, minutes: Int) = gson.toJson(mapOf(
     "goal" to goal, "step" to step.name, "baseline" to step.outcome,
     "transfer" to step.transfer, "session_minutes" to minutes, "pass_check" to step.passCheck))
+
+private fun hintContext(step: Step, minutes: Int): String =
+    "Approved first move: ${step.coachingHint}\n" +
+        "Learner background: ${step.transfer ?: "No related experience specified."}\n" +
+        "Session length: $minutes minutes. Explain the approved technique in your own words."
 
 private fun parseCoaching(resultText: String, source: String, step: Step, note: String? = null): Coaching {
     val result = JsonParser.parseString(resultText).asJsonObject
@@ -70,7 +74,7 @@ class LocalModelCoach(private val port: Int, private val model: String) : Coach 
                 " Now write different sentences for the stated skill. Do not just repeat the goal or baseline."
         }
         val exercise = if (step.passCheck != null) {
-            "Write the hint about raw?.trim(). Learner background: ${step.transfer ?: "New to Kotlin."}"
+            hintContext(step, minutes)
         } else {
             "Goal: $goal\nTarget skill: ${step.name}\nBaseline: ${step.outcome}\n" +
                 "Transferable experience: ${step.transfer ?: "not specified"}\nTime available: $minutes minutes."
@@ -111,7 +115,7 @@ class OpenAiCoach(
         val body = mapOf(
             "model" to model, "store" to false, "max_output_tokens" to 300,
             "instructions" to if (step.passCheck != null) hintInstructions(step) else COACH_INSTRUCTIONS,
-            "input" to context(goal, step, minutes),
+            "input" to if (step.passCheck != null) hintContext(step, minutes) else context(goal, step, minutes),
             "text" to mapOf("format" to mapOf("type" to "json_schema", "name" to "coaching",
                 "strict" to true, "schema" to coachSchema(step))))
         return try {

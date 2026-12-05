@@ -1,113 +1,476 @@
 "use strict";
+
 const $ = id => document.getElementById(id);
-let catalog, saved, ready = false;
-let known = new Map(), add = new Set(), remove = new Set();
-let coachVersion = 0, draftDirty = false;
-const levelNames = {1:"Introduced",2:"Working",3:"Advanced"};
-const el = (kind, value, className) => {
-  const node = document.createElement(kind);
-  if (value != null) node.textContent=value;
-  if (className) node.className=className;
+const levelNames = {1: "Introduced", 2: "Working", 3: "Advanced"};
+const scopeDrafts = new Map();
+let catalog, saved, known = new Map(), touched = false;
+let ready = false, mutating = false, coachRequest;
+
+function element(tag, value, className) {
+  const node = document.createElement(tag);
+  if (value != null) node.textContent = value;
+  if (className) node.className = className;
   return node;
-};
-async function call(path, body) {
-  const res=await fetch("/api/"+path, body === undefined ? {} : {
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)
-  });
-  const result=await res.json();
-  if(!res.ok) throw new Error(result.error || "Request failed");
+}
+
+async function call(path, body, signal) {
+  const options = {signal};
+  if (body !== undefined) {
+    options.method = "POST";
+    options.headers = {"Content-Type": "application/json"};
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch("/api/" + path, options);
+  const result = await response.json();
+  if (!response.ok) {
+    const error = new Error(result.error || "Could not complete the request.");
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
-function status(message,error=false) { $("status").textContent=message; $("status").className=error?"error":""; }
-function dirty() { draftDirty=true; status("Unsaved edits. Save to update your learning path."); }
-function skillName(id) { return catalog.skills.find(s=>s.id===id)?.name ?? "Unknown skill"; }
-function option(key,name) { const entry=el("option",name); entry.value=key; return entry; }
-function chips() {
-  const chip=(label,onRemove)=>{
-    const li=el("li"), button=el("button",label+" ×");
-    button.type="button"; button.setAttribute("aria-label","Remove "+label);
-    button.addEventListener("click",()=>{onRemove();chips();dirty();}); li.append(button); return li;
+
+function feedback(id, message, error = false) {
+  $(id).textContent = message;
+  $(id).classList.toggle("error", error);
+}
+
+function goalName(id) {
+  return catalog.goals.find(goal => goal.id === id)?.label ?? id;
+}
+
+function skillName(id) {
+  return catalog.skills.find(skill => skill.id === id)?.name ?? "Unknown skill";
+}
+
+function savedScope(goal, snapshot = saved) {
+  return snapshot?.scopes?.[goal] ?? (snapshot?.profile?.goal === goal ? snapshot.profile : {});
+}
+
+function scopeDraft(source) {
+  return {add: new Set(source?.add ?? []), remove: new Set(source?.remove ?? [])};
+}
+
+function activeScope() {
+  const goal = $("goal").value;
+  if (!scopeDrafts.has(goal)) scopeDrafts.set(goal, scopeDraft(savedScope(goal)));
+  return scopeDrafts.get(goal);
+}
+
+function sameIds(ids, previous = []) {
+  return ids.size === previous.length && previous.every(id => ids.has(id));
+}
+
+function sameScope(draft, original) {
+  return sameIds(draft.add, original.add) && sameIds(draft.remove, original.remove);
+}
+
+function activeDraftChanged() {
+  const currentGoal = $("goal").value;
+  const profile = saved?.profile;
+  if (!profile) return touched;
+  return currentGoal !== profile.goal ||
+    Number($("months").value) !== profile.months ||
+    Number($("minutes").value) !== profile.minutes ||
+    known.size !== profile.known.length ||
+    profile.known.some(skill => known.get(skill.id) !== skill.level) ||
+    !sameScope(activeScope(), savedScope(currentGoal));
+}
+
+function updateDraftStatus() {
+  const currentGoal = $("goal").value;
+  const otherScopes = [...scopeDrafts].filter(([goal, draft]) =>
+    goal !== currentGoal && !sameScope(draft, savedScope(goal))).length;
+  const messages = [];
+  if (activeDraftChanged()) messages.push(saved?.profile ? "Save your edits to update the displayed plan." : "Save your profile to build the plan.");
+  if (otherScopes) messages.push("Unsaved scope edits are kept here for " + otherScopes + " other goal" + (otherScopes === 1 ? "." : "s."));
+  $("draft-status").textContent = messages.join(" ");
+  $("draft-status").hidden = !messages.length;
+}
+
+function dirty() {
+  touched = true;
+  feedback("profile-status", "");
+  updateDraftStatus();
+}
+
+function token(label, remove, focusTarget) {
+  const item = element("li");
+  const button = element("button", label + " ×", "secondary");
+  button.type = "button";
+  button.setAttribute("aria-label", "Remove " + label);
+  button.addEventListener("click", () => {
+    if (mutating) return;
+    remove();
+    renderDraftLists();
+    dirty();
+    $(focusTarget).focus();
+  });
+  item.append(button);
+  return item;
+}
+
+function renderDraftLists() {
+  const draft = activeScope();
+  $("mark-known").textContent = known.has(Number($("known-skill").value)) ? "Update skill" : "Add skill";
+  $("known-list").replaceChildren(...[...known].map(([id, level]) =>
+    token(skillName(id) + " · " + levelNames[level], () => known.delete(id), "known-skill")));
+  $("scope-list").replaceChildren(
+    ...[...draft.add].map(id => token("Include " + skillName(id), () => draft.add.delete(id), "scope-skill")),
+    ...[...draft.remove].map(id => token("Exclude " + skillName(id), () => draft.remove.delete(id), "scope-skill"))
+  );
+}
+
+function fillProfile(profile) {
+  if (!profile) return;
+  $("goal").value = profile.goal;
+  $("months").value = profile.months;
+  $("minutes").value = profile.minutes;
+  known = new Map(profile.known.map(skill => [skill.id, skill.level]));
+}
+
+function formBody() {
+  const draft = activeScope();
+  return {
+    goal: $("goal").value,
+    months: Number($("months").value),
+    minutes: Number($("minutes").value),
+    known: [...known].map(([id, level]) => ({id, level})),
+    add: [...draft.add],
+    remove: [...draft.remove]
   };
-  $("known-list").replaceChildren(...[...known].map(([id,level])=>chip(skillName(id)+" · "+levelNames[level],()=>known.delete(id))));
-  $("scope-list").replaceChildren(...[...add].map(id=>chip("Include "+skillName(id),()=>add.delete(id))),
-    ...[...remove].map(id=>chip("Exclude "+skillName(id),()=>remove.delete(id))));
 }
-function fill(p) {
-  if(!p) return;
-  $("goal").value=p.goal; $("months").value=p.months; $("minutes").value=p.minutes;
-  known=new Map(p.known.map(item=>[item.id,item.level]));
-  add=new Set(p.add); remove=new Set(p.remove); chips();
+
+function syncControls() {
+  $("profile-controls").disabled = !ready || mutating;
+  $("save").textContent = mutating ? "Please wait…" : "Save learning plan";
+  $("coach").disabled = mutating || !!coachRequest;
+  document.querySelectorAll("[data-progress]").forEach(button => {
+    button.disabled = mutating;
+  });
 }
-function update(snapshot) {
-  saved=snapshot; coachVersion++; $("coaching").replaceChildren(); $("coach").disabled=false;
-  const p=snapshot.plan;
-  $("next").hidden=!p; $("coach-panel").hidden=!p?.next;
-  $("gaps-title").hidden=!p; $("credits-title").hidden=!p?.credits?.length;
-  $("steps").replaceChildren(); $("credits").replaceChildren();
-  if(!p) return;
-  const done=p.steps.filter(s=>s.done).length;
-  $("plan-meta").textContent=done+" of "+p.steps.length+" complete · "+p.minutesLeft+" min left · about "+
-    p.estimatedSessions+" session(s) at your current pace"+(p.completedOutsidePlan?" · "+p.completedOutsidePlan+" earlier completion(s) kept outside this plan":"")+".";
-  $("next").replaceChildren(el("strong",p.next?"Next: "+p.next.name:"You're caught up"),
-    el("p",p.next?p.next.outcome:"No open steps for this scope. Add a new goal when you're ready."));
-  if(p.next?.passCheck) $("next").append(el("p","Pass check: "+p.next.passCheck));
-  $("coach").textContent=p.next?.passCheck?"Get a coaching hint":"Tailor the next exercise";
-  for(const s of p.steps) {
-    const li=el("li"), button=el("button",s.done?"Undo completion":"Mark complete","quiet");
-    button.disabled=!s.done && p.next?.id!==s.id;
-    button.setAttribute("aria-label",(s.done?"Undo completion: ":"Mark complete: ")+s.name);
-    button.onclick=async()=>{
-      button.disabled=true;
-      try { update(await call("progress",{id:s.id,done:!s.done}));status(s.done?"Step reopened.":"Progress saved.",false);if(draftDirty) dirty(); }
-      catch(e){ status(e.message,true);button.disabled=false; }
-    };
-    li.append(el("strong",s.name+(s.done?" · Done":" · "+s.minutes+" min")),el("p",s.outcome));
-    if(s.transfer) li.append(el("p",s.transfer,"muted"));
-    li.append(button);$("steps").append(li);
+
+function clearCoaching() {
+  coachRequest?.abort();
+  coachRequest = undefined;
+  $("coaching").replaceChildren();
+}
+
+async function mutate(statusId, operation) {
+  if (!ready || mutating) return;
+  mutating = true;
+  clearCoaching();
+  feedback(statusId, "");
+  syncControls();
+  try {
+    await operation();
+  } catch (error) {
+    if (error.status === 409) {
+      try {
+        const keepDraft = activeDraftChanged();
+        const snapshot = await call("state");
+        if (!keepDraft) fillProfile(snapshot.profile);
+        render(snapshot);
+        feedback("plan-status", error.message + " The saved plan has been refreshed.", true);
+        focusPlan("plan-title");
+      } catch {
+        feedback(statusId, error.message + " Could not refresh the saved plan. Reload to retry.", true);
+      }
+    } else {
+      feedback(statusId, error.message, true);
+    }
+  } finally {
+    mutating = false;
+    syncControls();
   }
-  for(const c of p.credits) $("credits").append(el("li",c.skill+" · "+c.reason));
 }
-$("profile-form").addEventListener("submit", async e=>{
-  e.preventDefault();if(!ready)return;
-  $("save").disabled=true;
-  try{
-    const body={goal:$("goal").value,months:Number($("months").value),minutes:Number($("minutes").value),
-      known:[...known].map(([id,level])=>({id,level})),add:[...add],remove:[...remove]};
-    update(await call("profile",body));draftDirty=false;status("Profile saved and path updated.");
-  } catch(e){status(e.message,true);} finally{$("save").disabled=false;}
-});
-for(const id of ["goal","months","minutes"]) $(id).addEventListener("change",()=>{if(ready)dirty();});
-$("mark-known").onclick=()=>{if(!ready)return;known.set(Number($("known-skill").value),Number($("level").value));chips();dirty();};
-for(const id of ["scope-add","scope-remove"]) {
-  $(id).onclick=()=>{if(!ready)return;
-    const skill=Number($("scope-skill").value), a=id==="scope-add"?add:remove, b=id==="scope-add"?remove:add;
-    a.add(skill);b.delete(skill);chips();dirty();
+
+function focusPlan(id) {
+  const target = $(id);
+  target.focus();
+  if (window.matchMedia("(max-width: 805px)").matches) target.scrollIntoView({block: "start"});
+}
+
+function progressButton(step, undo = false) {
+  const button = element("button", undo ? "Undo completion" : "Mark complete", undo ? "secondary" : undefined);
+  button.type = "button";
+  button.dataset.progress = "";
+  button.setAttribute("aria-label", (undo ? "Undo completion: " : "Mark complete: ") + step.name);
+  button.addEventListener("click", () => mutate("plan-status", async () => {
+    const snapshot = await call("progress", {id: step.id, done: !undo, expectedGoal: saved.profile.goal});
+    render(snapshot);
+    feedback("plan-status", undo ? step.name + " reopened." : step.name + " marked complete.");
+    focusPlan("next-title");
+  }));
+  return button;
+}
+
+function copyCommand(code, button, status) {
+  return async () => {
+    button.focus();
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      status.textContent = "Command copied.";
+    } catch {
+      const selection = window.getSelection();
+      if (selection) {
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      status.textContent = "Select and copy the command to run it.";
+    }
   };
 }
-$("example").onclick=()=>{ if(!ready)return;
-  const sample=["Git","TypeScript","MySQL","REST API"].map(name=>({id:catalog.skills.find(s=>s.name===name).id,level:2}));
-  fill({goal:"kotlin-api",months:36,minutes:20,known:sample,add:[],remove:[]});dirty();
-};
-$("coach").onclick=async()=>{
-  if(!saved?.plan?.next)return;
-  const token=++coachVersion; $("coach").disabled=true;
-  $("coaching").replaceChildren(el("p","Preparing an exercise…"));
-  try{
-    const result=await call("coach",{});
-    if(token!==coachVersion || result.stepId!==saved.plan.next?.id)return;
-    const c=result.coaching;
-    $("coaching").replaceChildren(el("strong",c.source==="live"?"Live model coaching":c.source==="local-model"?"Local model coaching":"Local exercise"),
-      el("p",c.task),el("p","Pass check: "+c.check));
-    if(c.hint)$("coaching").append(el("p","Hint: "+c.hint));
-    if(c.note)$("coaching").append(el("p",c.note,"muted"));
-  }catch(e){if(token===coachVersion)$("coaching").replaceChildren(el("p",e.message,"error"));}
-  finally{if(token===coachVersion)$("coach").disabled=false;}
-};
-(async()=>{
-  try{
-    catalog=await call("catalog");
-    $("goal").replaceChildren(...catalog.goals.map(g=>option(g.id,g.label)));
-    for(const id of ["known-skill","scope-skill"]) $(id).replaceChildren(...catalog.skills.map(s=>option(s.id,s.name)));
-    const initial=await call("state");fill(initial.profile);update(initial);ready=true;
-  }catch(e){status("Could not load Skill Relay. Reload to retry. "+e.message,true);}
+
+function passCheck(step) {
+  const section = element("div", null, "pass-check");
+  section.append(element("h4", "Pass check"));
+  if (!step.checkCommand) {
+    section.append(element("p", step.passCheck));
+    return section;
+  }
+  section.append(element("p", "Run from the project root.", "command-instructions"));
+  const line = element("div", null, "command");
+  const code = element("code", step.checkCommand);
+  const button = element("button", "Copy", "secondary");
+  button.type = "button";
+  button.setAttribute("aria-label", "Copy pass check command");
+  const status = element("p", "", "feedback");
+  status.setAttribute("role", "status");
+  button.addEventListener("click", copyCommand(code, button, status));
+  line.append(code, button);
+  section.append(line);
+  if (step.checkExpected) {
+    const expected = element("p", null, "expected");
+    expected.append(element("span", "Expected output"), element("code", step.checkExpected));
+    section.append(expected);
+  }
+  section.append(status);
+  return section;
+}
+
+function renderFeatured(step) {
+  const card = $("next");
+  const heading = element("h3", step ? step.name : "You're caught up");
+  heading.id = "next-title";
+  heading.tabIndex = -1;
+  if (!step) {
+    card.replaceChildren(heading, element("p", "All exercises in this plan are complete or credited."));
+    return;
+  }
+  const meta = element("div", null, "featured-meta");
+  meta.append(element("span", "Next step"), element("span", step.minutes + " min"));
+  card.replaceChildren(meta, heading, element("p", step.outcome));
+  if (step.exerciseFile) {
+    const path = element("p", "Edit ", "path");
+    path.append(element("code", step.exerciseFile));
+    card.append(path);
+  }
+  if (step.transfer) card.append(element("p", step.transfer, "transfer"));
+  if (step.passCheck || step.checkCommand) card.append(passCheck(step));
+  const actions = element("div", null, "featured-actions");
+  actions.append(progressButton(step));
+  card.append(actions);
+}
+
+function renderRoadmap(plan) {
+  $("steps").replaceChildren(...plan.steps.map(step => {
+    const current = step.id === plan.next?.id;
+    const entry = element("li");
+    if (current) entry.setAttribute("aria-current", "step");
+    const header = element("div", null, "step-header");
+    const status = step.done ? (step.blockedBy ? "Completion kept · Blocked" : "Completed") : current ? "In focus · " + step.minutes + " min"
+      : step.blockedBy ? "Blocked · " + step.minutes + " min" : step.minutes + " min";
+    header.append(element("strong", step.name), element("span", status, step.blockedBy ? "blocked" : step.done ? "done" : current ? "active" : ""));
+    entry.append(header);
+    if (!current) {
+      if (!step.done) entry.append(element("p", step.outcome, "muted"));
+      if (step.blockedBy) {
+        const reason = "Finish " + step.blockedBy + (step.done ? " before continuing from this step." : " first.");
+        entry.append(element("p", reason, "muted"));
+      } else if (!step.done && step.prerequisite) {
+        entry.append(element("p", "Builds on " + step.prerequisite + ".", "muted"));
+      }
+    }
+    if (step.done) entry.append(progressButton(step, true));
+    return entry;
+  }));
+  $("empty-steps").hidden = !!plan.steps.length;
+}
+
+function renderPlanNotes(plan, scope) {
+  const visible = new Set([...plan.steps.map(step => step.name), ...plan.credits.map(credit => credit.skill)]);
+  const included = (scope.add ?? []).map(skillName).filter(name => visible.has(name));
+  const excluded = (scope.remove ?? []).map(skillName).filter(name => !visible.has(name));
+  const notes = [];
+  if (included.length) notes.push("Included for this goal: " + included.join(", ") + ".");
+  if (excluded.length) notes.push("Excluded for this goal: " + excluded.join(", ") + ".");
+  notes.push(...(plan.scopeNotes ?? []));
+  const carried = plan.completedOutside ?? [];
+  $("scope-notes").replaceChildren(...notes.map(note => element("li", note)));
+  $("completed-outside").hidden = !carried.length && !plan.completedOutsidePlan;
+  $("completed-outside").textContent = carried.length
+    ? "Previous completions kept: " + carried.join(", ") + "."
+    : plan.completedOutsidePlan ? plan.completedOutsidePlan + " earlier completions kept outside this plan." : "";
+  $("plan-notes").hidden = !notes.length && $("completed-outside").hidden;
+}
+
+function render(snapshot) {
+  for (const [goal, draft] of scopeDrafts) {
+    if (sameScope(draft, savedScope(goal))) scopeDrafts.set(goal, scopeDraft(savedScope(goal, snapshot)));
+  }
+  saved = snapshot;
+  clearCoaching();
+  const plan = snapshot.plan;
+  $("plan-content").hidden = !plan;
+  $("saved-goal").hidden = !plan;
+  $("plan-progress").hidden = !plan?.steps.length;
+
+  if (plan) {
+    const done = plan.steps.filter(step => step.done).length;
+    const total = plan.steps.length;
+    const progress = $("plan-progress");
+    const sessions = plan.estimatedSessions;
+    $("saved-goal").textContent = goalName(snapshot.profile.goal);
+    $("plan-meta").textContent = done + " of " + total + " steps complete" +
+      (plan.minutesLeft ? " · " + plan.minutesLeft + " min left · about " + sessions + " session" + (sessions === 1 ? "" : "s") : "");
+    progress.max = Math.max(total, 1);
+    progress.value = done;
+    renderFeatured(plan.next);
+    $("coach-panel").hidden = !plan.next;
+    $("coach").textContent = plan.next?.passCheck ? "Get a coaching hint" : "Tailor this exercise";
+    renderPlanNotes(plan, savedScope(snapshot.profile.goal));
+    $("credits-panel").hidden = !plan.credits.length;
+    $("credits").replaceChildren(...plan.credits.map(credit => {
+      const item = element("li");
+      item.append(element("strong", credit.skill), element("span", " · " + credit.reason));
+      return item;
+    }));
+    renderRoadmap(plan);
+  } else {
+    $("plan-meta").textContent = "Save a learning profile to see your roadmap.";
+  }
+  renderDraftLists();
+  updateDraftStatus();
+  syncControls();
+}
+
+$("profile-form").addEventListener("submit", event => {
+  event.preventDefault();
+  if (!ready || mutating) return;
+  const body = formBody();
+  void mutate("profile-status", async () => {
+    const snapshot = await call("profile", body);
+    scopeDrafts.set(body.goal, scopeDraft(savedScope(body.goal, snapshot)));
+    render(snapshot);
+    feedback("profile-status", "Learning plan saved.");
+    focusPlan("plan-title");
+  });
+});
+
+$("goal").addEventListener("change", () => {
+  if (!ready || mutating) return;
+  renderDraftLists();
+  dirty();
+});
+
+for (const id of ["months", "minutes"]) {
+  $(id).addEventListener("input", () => { if (ready && !mutating) dirty(); });
+}
+
+$("mark-known").addEventListener("click", () => {
+  if (!ready || mutating) return;
+  known.set(Number($("known-skill").value), Number($("level").value));
+  renderDraftLists();
+  dirty();
+});
+
+$("known-skill").addEventListener("change", () => {
+  if (ready) $("mark-known").textContent = known.has(Number($("known-skill").value)) ? "Update skill" : "Add skill";
+});
+
+for (const [button, add] of [["scope-add", true], ["scope-remove", false]]) {
+  $(button).addEventListener("click", () => {
+    if (!ready || mutating) return;
+    const draft = activeScope();
+    const id = Number($("scope-skill").value);
+    const selected = add ? draft.add : draft.remove;
+    const deselected = add ? draft.remove : draft.add;
+    selected.add(id);
+    deselected.delete(id);
+    renderDraftLists();
+    dirty();
+  });
+}
+
+$("example").addEventListener("click", () => {
+  if (!ready || mutating) return;
+  const goal = "kotlin-api";
+  const skills = ["Git", "TypeScript", "MySQL", "REST API"].map(name => ({
+    id: catalog.skills.find(skill => skill.name === name).id, level: 2
+  }));
+  fillProfile({goal, months: 36, minutes: 20, known: skills});
+  renderDraftLists();
+  dirty();
+});
+
+function renderCoaching(response, step) {
+  const card = element("div", null, "coaching-card");
+  const local = response.source === "local";
+  const title = {
+    live: "Live model coaching",
+    "local-model": "Local model coaching",
+    local: "Built-in exercise"
+  }[response.source] ?? "Coaching";
+  card.append(element("strong", title));
+  if (response.hint) card.append(element("p", response.hint));
+  if (!step.passCheck) {
+    if (response.task) card.append(element("p", response.task));
+    if (response.check) card.append(element("p", "Pass check: " + response.check));
+  } else if (local) {
+    card.append(element("p", "You can continue with the pass check above.", "muted"));
+  }
+  if (response.note) card.append(element("p", response.note, "muted"));
+  $("coaching").replaceChildren(card);
+}
+
+$("coach").addEventListener("click", async () => {
+  const step = saved?.plan?.next;
+  if (!step || mutating || coachRequest) return;
+  const request = new AbortController();
+  coachRequest = request;
+  syncControls();
+  $("coaching").replaceChildren(element("p", "Preparing coaching…", "feedback"));
+  try {
+    const result = await call("coach", {}, request.signal);
+    if (coachRequest !== request) return;
+    if (result.stepId === step.id) renderCoaching(result.coaching, step);
+    else $("coaching").replaceChildren(element("p", "The saved step changed. Reload to continue with the current plan.", "feedback"));
+  } catch (error) {
+    if (coachRequest === request) $("coaching").replaceChildren(element("p", error.message, "feedback error"));
+  } finally {
+    if (coachRequest === request) {
+      coachRequest = undefined;
+      syncControls();
+    }
+  }
+});
+
+(async () => {
+  try {
+    catalog = await call("catalog");
+    $("goal").replaceChildren(...catalog.goals.map(goal => new Option(goal.label, goal.id)));
+    for (const id of ["known-skill", "scope-skill"]) {
+      $(id).replaceChildren(...catalog.skills.map(skill => new Option(skill.name, skill.id)));
+    }
+    const initial = await call("state");
+    fillProfile(initial.profile);
+    ready = true;
+    render(initial);
+    feedback("profile-status", "");
+  } catch (error) {
+    feedback("profile-status", "Could not load Skill Relay. Reload to retry. " + error.message, true);
+  }
 })();

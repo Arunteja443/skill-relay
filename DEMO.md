@@ -1,19 +1,23 @@
-# Suggested screen recording (under 3 minutes)
-Capture the running app and the exercise check with the fictional profile. For on-device coaching, start the loopback model in the README. For hosted coaching, set up the key securely before recording. Keep all credentials and notifications off screen.
+# Skill Relay v1.2.0 demo recording plan
 
-| Time | On screen |
+Record the running app, editor and terminal in one screen capture under three minutes. Use the fictional profile, a fresh browser session, and the local model setup in the [README](README.md). Warm the Maven cache and local model beforehand. Keep account details, notifications, credentials and personal paths out of frame. The earlier video covers an older build.
+
+| Time | What to show |
 |---|---|
-| 0:00–0:25 | Load the fictional TypeScript/MySQL profile, set a 20-minute session, choose Build a Kotlin REST API, and save. |
-| 0:25–0:55 | Show the working-skill credits, add Linux, and remove Docker. Show Kotlin first with the 20-minute exercise and its Maven pass check. |
-| 0:55–1:25 | Select **Get a coaching hint**. Show the model badge, transfer hint, and the same exercise and pass check. |
-| 1:25–1:55 | Stop the local model server and request another hint with Skill Relay still running. Show the fallback and its pass check. |
-| 1:55–2:25 | Run the Maven check after implementing the email normalizer. Show the eight passing cases, then mark Kotlin complete in Skill Relay. |
-| 2:25–2:55 | Save the LLM-powered service goal, show the kept completion outside that plan, then return to the Kotlin REST API goal and reload. |
+| 0:00–0:25 | Load the fictional profile. Show the TypeScript and MySQL skill levels, 20-minute session, and Kotlin REST API goal. Save the profile. |
+| 0:25–0:55 | Show Kotlin as the first action and reveal the earned API and SQL foundations. Include Linux and exclude Docker, then scroll to the resulting plan so the viewer sees both changes take effect. |
+| 0:55–1:25 | Request a coaching hint for the Kotlin exercise. Show the local-model badge and useful hint alongside the unchanged task and pass check. |
+| 1:25–1:55 | Stop the local model server on screen, leave Skill Relay running, and request coaching again. Show the built-in exercise and the same pass check. |
+| 1:55–2:25 | Show the implemented Kotlin function and run `./mvnw -q -P kotlin-practice test-compile exec:java`. Show all eight passing cases, then mark the step complete and show the next action. |
+| 2:25–2:55 | Save the LLM-powered service goal and show Kotlin named among earlier completions. Switch back to the REST API goal and reload. Show Kotlin complete and Linux and Docker scope selections retained. |
 
-## Before submission
-- Run a real model with fictional data and record the updated exercise, hint, pass check, and outage behavior.
-- Review authorship and work-log entries as the sole entrant, including your own steering and what you learned. Include only reviewed, redacted, project-specific coding-agent logs if available. The decision log is not a session transcript.
-- Use your own public repository and keep the existing linear history and decision trailers; do not squash, rebase, or force-push. Review the starter's terms and what is published before pushing. No client code, data, or secrets.
-- Record and host the screen demo. In Proxify, enter project name, short summary, full description, repository, video and Kotlin. Submit personally before 9 Dec 2026 at 09:00 CET. Nothing is published by these steps until you choose to do so.
+## Submission handoff
 
-**Suggested short summary:** Skill Relay turns a developer’s current skills and goal into a learning path. Start the Kotlin REST API route with a 20-minute exercise, get a hint informed by your existing skills, and run the same pass check with or without a model.
+- Verify that the hosted demo plays and the public repository opens while signed out.
+- Include the decision log and agent configuration. Review and redact any genuine session logs selected for submission.
+- Use the original Git repository if its objects are recovered before publishing. The local source import begins a separate history, as described in the README.
+- Enter the project, public repository URL, hosted demo URL and Kotlin in the challenge form. Proxify lists the deadline as 9 December 2026 at 09:00 CET.
+
+**Suggested summary**
+
+Skill Relay turns what you already know into a practical path through a new stack. Start a Kotlin REST API with a 20-minute exercise, get optional coaching, and verify the same result even if the model goes offline.

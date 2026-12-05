@@ -1,6 +1,6 @@
 package relay.exercise
 
-// Replace this starter implementation. Run the check with mvn -q -P kotlin-practice test-compile exec:java.
+// Replace this starter implementation. Run ./mvnw -q -P kotlin-practice test-compile exec:java to check it.
 private fun normalizeEmail(raw: String?): String? = raw
 
 fun main() {
