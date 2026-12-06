@@ -62,6 +62,12 @@ private fun parseCoaching(resultText: String, source: String, step: Step, note: 
 private const val DEBUG_INSTRUCTIONS = "You classify short learner notes. Pick the one letter that most specifically matches what the learner says. " +
     "If the note does not say anything about their implementation, pick N. Return only JSON with choice."
 
+internal fun loopbackHttpClient(): HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+    .proxy(object : java.net.ProxySelector() {
+        override fun select(uri: URI) = listOf(java.net.Proxy.NO_PROXY)
+        override fun connectFailed(uri: URI, sa: java.net.SocketAddress, ioe: java.io.IOException) = Unit
+    }).build()
+
 class LocalModelCoach(private val port: Int, private val model: String) : Coach {
     init {
         require(port in 1..65535) { "Set a valid RELAY_LOCAL_MODEL_PORT" }
@@ -69,11 +75,7 @@ class LocalModelCoach(private val port: Int, private val model: String) : Coach 
     }
 
     private val endpoint = URI.create("http://127.0.0.1:$port/v1/chat/completions")
-    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
-        .proxy(object : java.net.ProxySelector() {
-            override fun select(uri: URI) = listOf(java.net.Proxy.NO_PROXY)
-            override fun connectFailed(uri: URI, sa: java.net.SocketAddress, ioe: java.io.IOException) = Unit
-        }).build()
+    private val client = loopbackHttpClient()
 
     override fun suggest(goal: String, step: Step, minutes: Int): Coaching {
         val localInstructions = if (step.passCheck != null) hintInstructions(step) else {

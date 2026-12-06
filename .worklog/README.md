@@ -89,3 +89,25 @@ Adapted from the official starter template. All entries are about the build, not
 - **Agent's role:** The entrant asked for a small prototype, a 12-case comparison with real Qwen, and a release only once the comparison and outage checks pass.
 - **Commits:** Locate with `git log --grep='Decision: D8'`.
 - **Verification:** Qwen3-4B selected 11 of 12 preferred experiments and matched all four release cases. All 12 offline responses retained the evidence, hint, check and state. Two failing Maven runs and one passing run fed the browser verification. See `evaluation/README.md` and `evaluation/results.json`.
+
+### D9. Protect profile edits with the saved plan revision
+
+- **When / area:** Day 4 / saved learning plan.
+- **Context:** Two open tabs could silently replace settings saved by the other tab.
+- **Options considered:** Warn users about extra tabs, accept the newest full payload, or check a persisted revision inside the write transaction.
+- **Choice:** A stale save returns a conflict. Refresh the saved plan and reapply only the browser's local edits before the learner reviews and retries.
+- **Why:** A second tab can keep working without silently discarding changes to the scope or proficiency list.
+- **Agent's role:** Reproduced the conflict and implemented the revision check, refresh and regression coverage.
+- **Commits:** Locate via `git log --grep='Decision: D9'`.
+- **Verification:** Two Chromium tabs preserved scope, skills and session length after a conflicting first save. A later conflict on an existing profile also preserved both edits after review and retry.
+
+### D10. Let a passing local Kotlin check advance the plan
+
+- **When / area:** Day 4 / Kotlin practice and progress.
+- **Context:** Learners could mark Kotlin complete even with a failed check on screen.
+- **Options considered:** Keep a self-reported checkbox, paste a pass message, or link the learner-run Maven check to the current saved plan.
+- **Choice:** Issue a short-lived link for the active Kotlin step and accept the report only for that saved revision. The runner posts the link after all eight fixtures pass.
+- **Why:** Learners run the same command with or without Qwen. The server records local exercise evidence without running learner code itself.
+- **Agent's role:** Implemented the terminal-to-plan flow and added coverage for failures, stale links and replay.
+- **Commits:** Locate via `git log --grep='Decision: D10'`.
+- **Verification:** All 16 automated tests passed. A linked Maven failure kept Kotlin active, and a linked pass advanced the browser to PostgreSQL without a reload. After model shutdown, the linked check worked and all 12 coach cases retained their built-in evidence. Qwen had matched 11 of 12 preferred steps and all four release cases. Claude Code reviewed the patch and approved the final follow-up.

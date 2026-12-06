@@ -17,11 +17,12 @@ import java.util.concurrent.Semaphore
 
 data class SavedScope(val add: List<Int>, val remove: List<Int>)
 data class State(val profile: Profile? = null, val done: Set<Int> = emptySet(),
-                 val scopes: Map<String, SavedScope>? = null)
-data class ProgressChange(val id: Int, val done: Boolean, val expectedGoal: String? = null)
+                 val scopes: Map<String, SavedScope>? = null, val revision: Long = 0)
+data class ProgressChange(val id: Int, val done: Boolean, val expectedGoal: String? = null,
+                          val expectedRevision: Long? = null)
 
 private const val SESSION_IDLE_SECONDS = 90 * 24 * 60 * 60
-private class ProgressConflict(message: String) : RuntimeException(message)
+internal class ProgressConflict(message: String) : RuntimeException(message)
 
 private fun State.savedScopes(): Map<String, SavedScope> {
     val current = profile ?: return scopes.orEmpty()
@@ -51,7 +52,10 @@ class FileStates(private val directory: Path) {
     }
 
     @Synchronized fun update(id: UUID, change: (State) -> State): State {
-        val state = change(get(id))
+        val before = get(id)
+        val changed = change(before)
+        if (changed == before) return before
+        val state = changed.copy(revision = before.revision + 1)
         Files.createDirectories(directory)
         val temp = Files.createTempFile(directory, "pending-", ".tmp")
         try {
@@ -70,6 +74,7 @@ class FileStates(private val directory: Path) {
 fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, coach: Coach): HttpServer {
     val server = HttpServer.create(address, 0)
     val coachingSlots = Semaphore(2)
+    val practiceRuns = PracticeRuns(planner, store)
     fun <T> coachWhenReady(onBusy: () -> T, operation: () -> T): T {
         if (!coachingSlots.tryAcquire()) return onBusy()
         try {
@@ -95,8 +100,7 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
             require(ex.requestHeaders.getFirst("Content-Type")?.substringBefore(';')?.trim() == "application/json") { "Use application/json" }
             return ex.requestBody.readNBytes(32769).also { require(it.size <= 32768) { "Request too large" } }.decodeToString()
         }
-        fun profileBody(): Profile {
-            val input = com.google.gson.JsonParser.parseString(readBody()).asJsonObject
+        fun profileBody(input: com.google.gson.JsonObject): Profile {
             fun int(name: String, from: com.google.gson.JsonObject = input) =
                 from.getAsJsonPrimitive(name)?.takeIf { it.isNumber }?.asString?.toIntOrNull()
                     ?: throw IllegalArgumentException("Invalid $name")
@@ -111,8 +115,13 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
             return Profile(input.getAsJsonPrimitive("goal")?.takeIf { it.isString }?.asString.orEmpty(),
                 int("months"), int("minutes"), known, ids("add"), ids("remove"))
         }
+        fun revision(input: com.google.gson.JsonObject): Long? = input.get("expectedRevision")?.let {
+            require(it.isJsonPrimitive && it.asJsonPrimitive.isNumber) { "Invalid plan revision" }
+            requireNotNull(it.asString.toLongOrNull()?.takeIf { number -> number >= 0 }) { "Invalid plan revision" }
+        }
         fun snapshot(state: State) = mapOf("profile" to state.profile,
-            "plan" to state.profile?.let { planner.plan(it, state.done) }, "scopes" to state.savedScopes())
+            "plan" to state.profile?.let { planner.plan(it, state.done) }, "scopes" to state.savedScopes(),
+            "revision" to state.revision)
         try {
             val path = ex.requestURI.path
             val method = ex.requestMethod
@@ -123,6 +132,13 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
             } else if (path == "/api/catalog" && method == "GET") {
                 json(200, mapOf("skills" to planner.skills, "goals" to planner.goals,
                     "failedCheckModel" to (coach is LocalModelCoach)))
+            } else if (path == "/api/practice/pass" && method == "POST") {
+                val input = JsonParser.parseString(readBody()).asJsonObject
+                val token = requireNotNull(input.getAsJsonPrimitive("ticket")?.takeIf { it.isString }?.asString) {
+                    "Use the linked command from Skill Relay."
+                }
+                practiceRuns.complete(UUID.fromString(token))
+                json(200, mapOf("recorded" to true))
             } else if (path.startsWith("/api/")) {
                 val session = ex.requestHeaders["Cookie"].orEmpty().flatMap { it.split(';') }.map(String::trim)
                     .firstOrNull { it.startsWith("relay=") }?.substringAfter("=")?.let {
@@ -132,28 +148,47 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                 when (path to method) {
                     "/api/state" to "GET" -> json(200, snapshot(store.get(session)))
                     "/api/profile" to "POST" -> {
-                        val profile = profileBody()
+                        val input = JsonParser.parseString(readBody()).asJsonObject
+                        val profile = profileBody(input)
+                        val expectedRevision = revision(input)
                         planner.plan(profile)
                         json(200, snapshot(store.update(session) { state ->
+                            if (expectedRevision == null && state.profile != null) {
+                                throw ProgressConflict("Reload Skill Relay to save with the current plan revision.")
+                            }
+                            if (expectedRevision != null && expectedRevision != state.revision) {
+                                throw ProgressConflict("The saved plan changed. Review your edits before saving again.")
+                            }
                             state.copy(profile = profile, scopes = state.savedScopes() +
                                 (profile.goal to SavedScope(profile.add, profile.remove)))
                         }))
+                    }
+                    "/api/practice/link" to "POST" -> {
+                        val input = JsonParser.parseString(readBody()).asJsonObject
+                        val expectedRevision = requireNotNull(revision(input)) { "Choose the current saved plan." }
+                        json(200, practiceRuns.link(session, expectedRevision, boundPort))
                     }
                     "/api/progress" to "POST" -> {
                         val raw = com.google.gson.JsonParser.parseString(readBody()).asJsonObject
                         require(raw.getAsJsonPrimitive("done")?.isBoolean == true &&
                             raw.getAsJsonPrimitive("id")?.let { it.isNumber && it.asString.toIntOrNull() != null } == true) { "Choose a step and progress state" }
-                        val change = gson.fromJson(raw, ProgressChange::class.java)
+                        val change = gson.fromJson(raw, ProgressChange::class.java).copy(expectedRevision = revision(raw))
                         json(200, snapshot(store.update(session) { state ->
                             val profile = state.profile ?: throw ProgressConflict("Save a profile before recording progress.")
                             if (change.expectedGoal != null && change.expectedGoal != profile.goal) {
                                 throw ProgressConflict("The saved goal changed. Review the current plan before recording progress.")
+                            }
+                            if (change.expectedRevision != null && change.expectedRevision != state.revision) {
+                                throw ProgressConflict("The saved plan changed. Review it before recording progress.")
                             }
                             val current = planner.plan(profile, state.done)
                             val step = current.steps.find { it.id == change.id }
                                 ?: throw ProgressConflict("That step is outside the saved plan.")
                             if (change.done && !step.done && current.next?.id != step.id) {
                                 throw ProgressConflict("Complete the current next step before this one.")
+                            }
+                            if (change.done && !step.done && step.linkedPractice) {
+                                throw ProgressConflict("Run the linked Kotlin check to complete this step.")
                             }
                             state.copy(done = if (change.done) state.done + change.id else state.done - change.id)
                         }))
@@ -189,7 +224,7 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                         val state = store.get(session)
                         val profile = requireNotNull(state.profile) { "Save a profile first." }
                         val step = planner.plan(profile, state.done).next
-                            ?.takeIf { it.id == stepId && it.exerciseFile == KOTLIN_EXERCISE_FILE }
+                            ?.takeIf { it.id == stepId && it.linkedPractice }
                             ?: throw ProgressConflict("Open the Kotlin starter exercise to coach a failed check.")
                         val result = if (!useModel) failure.advice() else coachWhenReady({
                             failure.advice("The coach is busy. Here is the built-in hint.")

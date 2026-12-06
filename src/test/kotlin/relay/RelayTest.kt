@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import relay.exercise.checkNormalization
 import java.net.CookieManager
 import java.net.InetSocketAddress
 import java.net.URI
@@ -13,6 +14,11 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Path
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.SECONDS
 
@@ -136,6 +142,9 @@ class RelayTest {
             assertEquals(200, response.statusCode(), response.body())
             return JsonParser.parseString(response.body()).asJsonObject
         }
+        fun edit(profile: Profile, revision: Long) = gson.toJsonTree(profile).asJsonObject.apply {
+            addProperty("expectedRevision", revision)
+        }
         try {
             assertTrue(req("/").body().contains("Skill Relay"))
             assertTrue(req("/app.js").body().contains("api/"))
@@ -149,6 +158,7 @@ class RelayTest {
             assertTrue(refreshed.startsWith("relay=$uuid;"))
             assertTrue(refreshed.contains("Max-Age=7776000"))
             val legacy = gson.toJsonTree(State(profile = profile)).asJsonObject
+            legacy.remove("revision")
             legacy.getAsJsonObject("profile").remove("add")
             legacy.getAsJsonObject("profile").remove("remove")
             java.nio.file.Files.writeString(tmp.resolve("$uuid.json"), gson.toJson(legacy))
@@ -156,6 +166,7 @@ class RelayTest {
             val scopedProfile = profile.copy(add = listOf(skill("Linux")), remove = listOf(skill("Docker")))
             java.nio.file.Files.writeString(tmp.resolve("$uuid.json"), gson.toJson(State(profile = scopedProfile)))
             val migrated = res("/api/state")
+            assertEquals(0, migrated.get("revision").asInt)
             val savedApiScope = migrated.getAsJsonObject("scopes").getAsJsonObject("kotlin-api")
             assertEquals(skill("Linux"), savedApiScope.getAsJsonArray("add").single().asInt)
             val before = migrated.getAsJsonObject("plan")
@@ -180,14 +191,40 @@ class RelayTest {
             val preview = res("/api/check-coach", failedCheck + ("useModel" to false))
             assertEquals(diagnosis.getAsJsonObject("advice").get("builtIn"), preview.getAsJsonObject("advice").get("builtIn"))
             assertEquals(before, res("/api/state").getAsJsonObject("plan"))
-            val after = res("/api/progress", ProgressChange(next, true)).getAsJsonObject("plan")
+            assertEquals(409, req("/api/progress", ProgressChange(next, true)).statusCode())
+            val stale = res("/api/state")
+            val staleLink = res("/api/practice/link", mapOf("expectedRevision" to stale.get("revision").asLong))
+            val staleTicket = staleLink.get("command").asString.substringAfter("-Drelay.practice.ticket=").trimEnd('"')
+            val updated = res("/api/profile", edit(scopedProfile.copy(add = listOf(skill("Linux"), skill("Bash"))),
+                stale.get("revision").asLong))
+            assertEquals(409, req("/api/profile", edit(scopedProfile.copy(minutes = 30), stale.get("revision").asLong)).statusCode())
+            assertEquals(409, req("/api/profile", scopedProfile).statusCode())
+            assertEquals(409, req("/api/practice/pass", mapOf("ticket" to staleTicket)).statusCode())
+            assertEquals(updated, res("/api/state"))
+            val beforeLink = res("/api/profile", edit(scopedProfile, updated.get("revision").asLong))
+            val link = res("/api/practice/link", mapOf("expectedRevision" to beforeLink.get("revision").asLong))
+            val ticket = link.get("command").asString.substringAfter("-Drelay.practice.ticket=").trimEnd('"')
+            val port = server.address.port.toString()
+            assertThrows(IllegalStateException::class.java) { checkNormalization({ it }, port, ticket) }
+            assertEquals(beforeLink, res("/api/state"))
+            checkNormalization({ raw ->
+                raw?.trim()?.lowercase()?.takeIf { value ->
+                    val parts = value.split('@')
+                    parts.size == 2 && parts.all(String::isNotEmpty) && value.none(Char::isWhitespace)
+                }
+            }, port, ticket)
+            val passed = res("/api/state")
+            val after = passed.getAsJsonObject("plan")
             assertNotEquals(next, after.getAsJsonObject("next").get("id").asInt)
+            assertEquals(200, req("/api/practice/pass", mapOf("ticket" to ticket)).statusCode())
+            assertEquals(passed, res("/api/state"))
             assertEquals(409, req("/api/check-coach", failedCheck).statusCode())
             assertEquals(after, res("/api/state").getAsJsonObject("plan"))
-            val away = res("/api/profile", profile.copy(goal = "ai-engineer"))
+            val away = res("/api/profile", edit(profile.copy(goal = "ai-engineer"), passed.get("revision").asLong))
+            assertEquals(409, req("/api/practice/pass", mapOf("ticket" to ticket)).statusCode())
             assertEquals("Kotlin", away.getAsJsonObject("plan").getAsJsonArray("completedOutside").single().asString)
             assertEquals(savedApiScope, away.getAsJsonObject("scopes").getAsJsonObject("kotlin-api"))
-            val returned = res("/api/profile", scopedProfile)
+            val returned = res("/api/profile", edit(scopedProfile, away.get("revision").asLong))
             assertEquals(after, returned.getAsJsonObject("plan"))
             assertEquals(returned.getAsJsonObject("scopes"), res("/api/state").getAsJsonObject("scopes"))
             val other = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("$base/api/state")).build(),
@@ -197,6 +234,27 @@ class RelayTest {
             assertEquals(1, java.nio.file.Files.list(tmp).use { it.count().toInt() })
             assertTrue(next in FileStates(tmp).get(uuid).done)
         } finally { server.stop(0) }
+    }
+
+    @Test fun `practice links expire without recording progress`() {
+        val storage = FileStates(tmp)
+        val session = UUID.randomUUID()
+        val saved = storage.update(session) { it.copy(profile = profile) }
+        var now = Instant.EPOCH
+        val clock = object : Clock() {
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+            override fun withZone(zone: ZoneId): Clock = fixed(now, zone)
+            override fun instant(): Instant = now
+        }
+        val runs = PracticeRuns(planner, storage, clock)
+        val earlier = runs.link(session, saved.revision, 8080)
+        val link = runs.link(session, saved.revision, 8080)
+        val replaced = UUID.fromString(earlier.command.substringAfter("-Drelay.practice.ticket=").trimEnd('"'))
+        assertThrows(ProgressConflict::class.java) { runs.complete(replaced) }
+        now = now.plusSeconds(link.expiresInSeconds)
+        val ticket = UUID.fromString(link.command.substringAfter("-Drelay.practice.ticket=").trimEnd('"'))
+        assertThrows(ProgressConflict::class.java) { runs.complete(ticket) }
+        assertEquals(saved, storage.get(session))
     }
 
     @Test fun `HTTP provider contract returns live coaching and falls back honestly on 503 and malformed result`() {

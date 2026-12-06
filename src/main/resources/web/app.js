@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const levelNames = {1: "Introduced", 2: "Working", 3: "Advanced"};
 const scopeDrafts = new Map();
 let catalog, saved, known = new Map(), touched = false;
-let ready = false, mutating = false, coachRequest;
+let ready = false, mutating = false, coachRequest, practiceWatch;
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -129,10 +129,46 @@ function fillProfile(profile) {
   known = new Map(profile.known.map(skill => [skill.id, skill.level]));
 }
 
+function mergeEdits(previous, draft, latest) {
+  const merged = new Map(latest);
+  for (const id of new Set([...previous.keys(), ...draft.keys()])) {
+    if (previous.get(id) === draft.get(id)) continue;
+    if (draft.has(id)) merged.set(id, draft.get(id));
+    else merged.delete(id);
+  }
+  return merged;
+}
+
+function refreshPlan(snapshot) {
+  const skillLevels = profile => new Map(profile.known.map(skill => [skill.id, skill.level]));
+  const scopeChoices = scope => new Map([
+    ...Array.from(scope.add ?? [], id => [id, "add"]),
+    ...Array.from(scope.remove ?? [], id => [id, "remove"])
+  ]);
+  if (snapshot.profile) {
+    const previous = saved.profile ?? {goal: catalog.goals[0].id, months: Number($("months").defaultValue),
+      minutes: Number($("minutes").defaultValue), known: []};
+    if ($("goal").value === previous.goal) $("goal").value = snapshot.profile.goal;
+    for (const field of ["months", "minutes"]) {
+      if ($(field).value === String(previous[field])) $(field).value = snapshot.profile[field];
+    }
+    known = mergeEdits(skillLevels(previous), known, skillLevels(snapshot.profile));
+  }
+
+  for (const [goal, draft] of scopeDrafts) {
+    const choices = mergeEdits(scopeChoices(savedScope(goal)), scopeChoices(draft), scopeChoices(savedScope(goal, snapshot)));
+    const rebased = scopeDraft();
+    for (const [id, kind] of choices) rebased[kind].add(id);
+    scopeDrafts.set(goal, rebased);
+  }
+  render(snapshot);
+}
+
 function formBody() {
   const draft = activeScope();
   return {
     goal: $("goal").value,
+    expectedRevision: saved.revision,
     months: Number($("months").value),
     minutes: Number($("minutes").value),
     known: [...known].map(([id, level]) => ({id, level})),
@@ -171,10 +207,7 @@ async function mutate(statusId, operation) {
   } catch (error) {
     if (error.status === 409) {
       try {
-        const keepDraft = activeDraftChanged();
-        const snapshot = await call("state");
-        if (!keepDraft) fillProfile(snapshot.profile);
-        render(snapshot);
+        refreshPlan(await call("state"));
         feedback("plan-status", error.message + " The saved plan has been refreshed.", true);
         focusPlan("plan-title");
       } catch {
@@ -201,7 +234,8 @@ function progressButton(step, undo = false) {
   button.dataset.progress = "";
   button.setAttribute("aria-label", (undo ? "Undo completion: " : "Mark complete: ") + step.name);
   button.addEventListener("click", () => mutate("plan-status", async () => {
-    const snapshot = await call("progress", {id: step.id, done: !undo, expectedGoal: saved.profile.goal});
+    const snapshot = await call("progress", {id: step.id, done: !undo,
+      expectedGoal: saved.profile.goal, expectedRevision: saved.revision});
     render(snapshot);
     feedback("plan-status", undo ? step.name + " reopened." : step.name + " marked complete.");
     focusPlan("next-title");
@@ -209,12 +243,12 @@ function progressButton(step, undo = false) {
   return button;
 }
 
-function copyCommand(code, button, status) {
+function copyCommand(code, button, status, detail = "") {
   return async () => {
     button.focus();
     try {
       await navigator.clipboard.writeText(code.textContent);
-      status.textContent = "Command copied.";
+      status.textContent = "Command copied." + detail;
     } catch {
       const selection = window.getSelection();
       if (selection) {
@@ -223,9 +257,46 @@ function copyCommand(code, button, status) {
         selection.removeAllRanges();
         selection.addRange(range);
       }
-      status.textContent = "Select and copy the command to run it.";
+      status.textContent = "Select and copy the command to run it." + detail;
     }
   };
+}
+
+function stopWatchingPractice() {
+  clearTimeout(practiceWatch?.timer);
+  practiceWatch = undefined;
+}
+
+function watchPractice(step, expiresInSeconds, status) {
+  stopWatchingPractice();
+  const watch = {until: performance.now() + expiresInSeconds * 1000};
+  const baseline = saved;
+  practiceWatch = watch;
+  async function poll() {
+    if (practiceWatch !== watch) return;
+    if (!mutating) {
+      try {
+        const snapshot = await call("state");
+        if (practiceWatch !== watch) return;
+        if (!mutating && snapshot.revision !== baseline.revision) {
+          const completed = snapshot.revision === baseline.revision + 1 && snapshot.profile?.goal === baseline.profile.goal &&
+            snapshot.plan?.steps.some(item => item.id === step.id && item.done);
+          refreshPlan(snapshot);
+          feedback("plan-status", completed ? "Kotlin check passed. Your plan advanced."
+            : "Your saved plan changed. Get a fresh command if you still need to run the check.");
+          return;
+        }
+      } catch {
+        if (practiceWatch === watch) status.textContent = "Could not refresh progress. Retrying while this link is valid.";
+      }
+    }
+    if (practiceWatch !== watch) return;
+    if (performance.now() >= watch.until) {
+      stopWatchingPractice();
+      status.textContent = "This command expired. Link a fresh command to record a pass.";
+    } else watch.timer = setTimeout(poll, 1500);
+  }
+  watch.timer = setTimeout(poll, 1500);
 }
 
 function passCheck(step) {
@@ -246,6 +317,7 @@ function passCheck(step) {
   button.addEventListener("click", copyCommand(code, button, status));
   line.append(code, button);
   section.append(line);
+  if (step.linkedPractice) addPracticeLink(section, step, code, status);
   if (step.checkExpected) {
     const expected = element("p", null, "expected");
     expected.append(element("span", "Expected output"), element("code", step.checkExpected));
@@ -253,6 +325,33 @@ function passCheck(step) {
   }
   section.append(status);
   return section;
+}
+
+function addPracticeLink(section, step, code, status) {
+  const link = element("button", "Link and copy check", "secondary");
+  link.type = "button";
+  link.dataset.progress = "";
+  let requesting = false;
+  link.addEventListener("click", async () => {
+    if (mutating || requesting) return;
+    const baseline = saved;
+    requesting = true;
+    link.setAttribute("aria-disabled", "true");
+    try {
+      const result = await call("practice/link", {expectedRevision: baseline.revision});
+      if (!link.isConnected || mutating || saved !== baseline) return;
+      code.textContent = result.command;
+      watchPractice(step, result.expiresInSeconds, status);
+      await copyCommand(code, link, status, " The linked command records a pass for 15 minutes.")();
+    } catch (error) {
+      if (link.isConnected && !mutating) status.textContent = error.message;
+    } finally {
+      requesting = false;
+      link.removeAttribute("aria-disabled");
+    }
+  });
+  section.append(link);
+  section.append(element("p", "Link the command to advance this plan when all cases pass.", "command-instructions"));
 }
 
 function renderFeatured(step) {
@@ -274,9 +373,11 @@ function renderFeatured(step) {
   }
   if (step.transfer) card.append(element("p", step.transfer, "transfer"));
   if (step.passCheck || step.checkCommand) card.append(passCheck(step));
-  const actions = element("div", null, "featured-actions");
-  actions.append(progressButton(step));
-  card.append(actions);
+  if (!step.linkedPractice) {
+    const actions = element("div", null, "featured-actions");
+    actions.append(progressButton(step));
+    card.append(actions);
+  }
 }
 
 function renderRoadmap(plan) {
@@ -326,6 +427,7 @@ function render(snapshot) {
     if (sameScope(draft, savedScope(goal))) scopeDrafts.set(goal, scopeDraft(savedScope(goal, snapshot)));
   }
   saved = snapshot;
+  stopWatchingPractice();
   clearCoaching();
   const plan = snapshot.plan;
   $("plan-content").hidden = !plan;
@@ -345,9 +447,9 @@ function render(snapshot) {
     renderFeatured(plan.next);
     $("coach-panel").hidden = !plan.next;
     $("coach").textContent = plan.next?.passCheck ? "Get a coaching hint" : "Tailor this exercise";
-    $("failed-check-panel").hidden = !plan.next?.exerciseFile;
+    $("failed-check-panel").hidden = !plan.next?.linkedPractice;
     $("failed-approach-fields").hidden = !catalog.failedCheckModel;
-    if (!plan.next?.exerciseFile) {
+    if (!plan.next?.linkedPractice) {
       $("failed-check-panel").open = false;
       $("failed-check-form").reset();
     }
@@ -373,8 +475,10 @@ $("profile-form").addEventListener("submit", event => {
   const body = formBody();
   void mutate("profile-status", async () => {
     const snapshot = await call("profile", body);
-    scopeDrafts.set(body.goal, scopeDraft(savedScope(body.goal, snapshot)));
-    render(snapshot);
+    if (snapshot.revision !== saved.revision) {
+      scopeDrafts.set(body.goal, scopeDraft(savedScope(body.goal, snapshot)));
+      render(snapshot);
+    } else updateDraftStatus();
     feedback("profile-status", "Learning plan saved.");
     focusPlan("plan-title");
   });
@@ -488,7 +592,7 @@ function showFailedAdvice(advice) {
 $("failed-check-form").addEventListener("submit", async event => {
   event.preventDefault();
   const step = saved?.plan?.next;
-  if (!step?.exerciseFile || mutating || coachRequest) return;
+  if (!step?.linkedPractice || mutating || coachRequest) return;
   const request = new AbortController();
   const report = $("failed-report").value.trim();
   const approach = $("failed-approach").value.trim();

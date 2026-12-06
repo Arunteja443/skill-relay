@@ -11,7 +11,9 @@ data class Credit(val skill: String, val reason: String)
 data class Step(val id: Int, val name: String, val minutes: Int, val outcome: String, val transfer: String?, val done: Boolean,
                 val passCheck: String? = null, val exerciseFile: String? = null, val checkCommand: String? = null,
                 val checkExpected: String? = null, val prerequisite: String? = null, val blockedBy: String? = null,
-                @Transient val coachingHint: String? = null)
+                @Transient val coachingHint: String? = null) {
+    val linkedPractice = exerciseFile == KOTLIN_EXERCISE_FILE && checkCommand != null
+}
 data class Plan(val steps: List<Step>, val credits: List<Credit>, val next: Step?, val minutesLeft: Int,
                 val estimatedSessions: Int, val completedOutsidePlan: Int, val completedOutside: List<String>,
                 val scopeNotes: List<String>)

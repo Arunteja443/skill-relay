@@ -22,18 +22,22 @@ The app listens on loopback. It stores profiles, scope choices and progress in t
 1. **Set your goal and starting point.** Choose the project you want to build, record skill levels, and set your session length. Working REST API experience can cover the API foundation. Working MySQL experience can cover SQL basics while PostgreSQL practice stays on the path.
 2. **Review the gaps and adjust scope.** Include or exclude skills for the current goal. A prerequisite remains when another in-scope skill still depends on it. The Android goal retains Android practice, while the Kotlin REST API goal starts with Kotlin itself.
 3. **Build the next step.** The next-action card puts the task, time estimate and pass check together. Curated project exercises give you a concrete result to verify before marking them complete. Estimates help with planning.
-4. **Continue after a goal change.** Each goal keeps its scope choices. Skill completions carry forward by skill ID, and the plan names completed skills outside the current scope so you can see what stayed with you.
+4. **Continue after a goal change.** Each goal keeps its scope choices. Skill completions carry forward by skill ID, and the plan names completed skills outside the current scope so you can see what stayed with you. If another tab saves first, review the refreshed plan and save your remaining edits again.
 5. **Ask for coaching.** An optional model can offer a hint for the next exercise. The app keeps the same exercise and check through both a successful model call and a fallback. For skills you add, the check guides you to save evidence for a normal case and an edge case.
 
 ### Try the first Kotlin REST API exercise
 
 Open [NormalizeEmail.kt](src/test/kotlin/relay/exercise/NormalizeEmail.kt) and implement `normalizeEmail`. The exercise takes about 20 minutes and practises handling nullable input before building an endpoint.
 
+In Skill Relay, choose **Link and copy check** on the Kotlin exercise. Run the resulting command from the project root within 15 minutes. When all eight cases pass, the runner reports the result to the local app and the plan advances to the next skill. A failed run leaves progress unchanged and prints a report you can paste into the coach. Use the most recent linked command and get a fresh one after a saved plan change or server restart. On Windows, replace `./mvnw` with `.\mvnw.cmd`.
+
+For a standalone run, use the command below. It prints the result in your terminal.
+
 ```sh
 ./mvnw -q -P kotlin-practice test-compile exec:java
 ```
 
-The starter fails the check until you implement the function. Success prints `PASS: 8 email normalization cases.` Then mark Kotlin complete in the app and continue to the next step.
+The starter fails the check until you implement the function. Success prints `PASS: 8 email normalization cases.` The linked result records a run of the eight local fixtures for your learning plan. Keep the command in your session while its link is active.
 
 ### Get help with a failed check
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.0 · Linked Kotlin practice checks
+
+- A passing run of the linked Kotlin exercise advances the saved plan automatically. Failed checks keep the same built-in and optional Qwen guidance.
+- Profile saves check the saved revision. After a conflict, the app refreshes the plan and keeps the learner's local edits for review.
+
 ## v1.3.0 · Failed-check coaching
 
 - The Kotlin practice runner emits a compact report for the first failed case. The app displays the input, expected and observed results, and a case-specific built-in hint.
