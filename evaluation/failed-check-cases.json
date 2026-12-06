@@ -1,0 +1,14 @@
+[
+  {"id":"01","report":"SKILL_RELAY_FAIL v1 normalize trimmed","approach":"I call lowercase() on a val inside the function, then keep using that same val, like the call changed it in place.","preferred":"immutable-result"},
+  {"id":"02","report":"SKILL_RELAY_FAIL v1 normalize trimmed","approach":"When I inspect my new normalized variable in the debugger it is correct. The test still sees the old value from my return statement.","preferred":"return-value"},
+  {"id":"03","report":"SKILL_RELAY_FAIL v1 normalize other","approach":"I normalize the part after @ and build the result back with the first part. I am treating the two email parts differently.","preferred":"both-parts"},
+  {"id":"04","report":"SKILL_RELAY_FAIL v1 extra-at unchanged","approach":"I destructure the list from split('@') into two names and only inspect those two values.","preferred":"split-size"},
+  {"id":"05","report":"SKILL_RELAY_FAIL v1 extra-at unchanged","approach":"I test contains('@') and assume that Boolean proves there is exactly one separator, as with includes() in TypeScript.","preferred":"count-at"},
+  {"id":"06","report":"SKILL_RELAY_FAIL v1 extra-at unchanged","approach":"I use a regex with a broad pattern on each side and find a match somewhere in the string.","preferred":"whole-match"},
+  {"id":"07","report":"SKILL_RELAY_FAIL v1 missing-at unchanged","approach":"I use indexOf to calculate the character position before accessing both sides. I have not checked what it returns for a missing separator.","preferred":"index-missing"},
+  {"id":"08","report":"SKILL_RELAY_FAIL v1 blank trimmed","approach":"My blank branch returns an empty string immediately. I want to trace whether validation ever runs on that branch.","preferred":"early-return"},
+  {"id":"09","report":"SKILL_RELAY_FAIL v1 null-input exception","approach":"I used raw!! to make the compiler accept trim at the first line. This specific case throws before it checks the address.","preferred":"nullable-access"},
+  {"id":"10","report":"SKILL_RELAY_FAIL v1 missing-local unchanged","approach":"I split into an array and only checked the part at index 1 for text. I did not inspect the other item.","preferred":"check-left"},
+  {"id":"11","report":"SKILL_RELAY_FAIL v1 missing-domain unchanged","approach":"I use substringAfter and assume the returned domain is non-empty just because the delimiter exists.","preferred":"check-right"},
+  {"id":"12","report":"SKILL_RELAY_FAIL v1 whitespace unchanged","approach":"I call trim() and expect it to remove the middle space too. I'd like to see whether that call did what I expected.","preferred":"inspect-trim"}
+]

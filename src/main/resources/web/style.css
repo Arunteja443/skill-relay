@@ -104,6 +104,12 @@ code { font: .84rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .coach-panel { margin-top: 10px; }
 .coaching-card { margin-top: 8px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: #f8faf6; }
 .coaching-card > * + * { margin-top: 4px; }
+#failed-check-form p { margin: 4px 0; }
+#failed-check-form button { margin-top: 10px; }
+.check-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 12px 0; }
+.check-facts dt { font-weight: 650; }
+.check-facts dd { margin: 0; overflow-wrap: anywhere; }
+.check-facts code { white-space: pre-wrap; }
 .plan-section { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
 .plan-section > p { margin-top: 5px; }
 .notes { margin: 7px 0 0; padding-left: 18px; font-size: .88rem; color: var(--muted); }

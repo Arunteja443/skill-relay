@@ -79,3 +79,13 @@ Adapted from the official starter template. All entries are about the build, not
 - **Why:** Reviewers can reproduce the build and compare releases. The imported snapshot remains distinguishable from the original contest history.
 - **Agent's role:** Reviewed the packet provenance, added the wrapper, and checked a fresh build.
 - **Commits:** Locate with `git log --grep='Decision: D7'`.
+
+### D8. Coach on an observed failed check
+- **When / area:** Day 3 / Kotlin practice and model evaluation.
+- **Context:** The first demo showed the same advice live and offline. A scratch trial with real Kotlin failures showed that free-form model diagnosis could misread even simple evidence.
+- **Options considered:** Feed full terminal output to a model, generate free-form advice from a report, or use a bounded report and have the model choose a reviewer-authored diagnostic probe.
+- **Choice:** Share one report for the runnable Kotlin exercise. Show the observed result and the built-in hint immediately in the coaching response. An optional loopback model chooses a more specific experiment when it has enough context.
+- **Why:** The exercise and check keep working offline, and the effect of the model's decision can be measured against a useful built-in baseline.
+- **Agent's role:** The entrant asked for a small prototype, a 12-case comparison with real Qwen, and a release only once the comparison and outage checks pass.
+- **Commits:** Locate with `git log --grep='Decision: D8'`.
+- **Verification:** Qwen3-4B selected 11 of 12 preferred experiments and matched all four release cases. All 12 offline responses retained the evidence, hint, check and state. Two failing Maven runs and one passing run fed the browser verification. See `evaluation/README.md` and `evaluation/results.json`.

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.3.0 · Failed-check coaching
+
+- The Kotlin practice runner emits a compact report for the first failed case. The app displays the input, expected and observed results, and a case-specific built-in hint.
+- An optional local model interprets the developer's description of their approach and selects a reviewed debugging experiment. The exercise and check remain available when the model stops.
+- Added a reproducible HTTP evaluation, with the baseline, release results, and real outage comparison.
+
 ## v1.2.0 · Learning flow and release polish
 
 - Put the next task, its time estimate, and its pass check together. Added concrete checks to curated project exercises and an evidence check for custom skills.

@@ -1,0 +1,518 @@
+{
+  "model": "Qwen3-4B Q4_K_M",
+  "runtime": "llama.cpp 11429",
+  "reasoning": "off",
+  "fixtureSha256": "0e5fb3b171a0faa97710af01582b39378e0b86b2823e97a5db9d64b150cc9764",
+  "results": {
+    "live": [
+      {
+        "id": "01",
+        "case": "normalize",
+        "preferred": "immutable-result",
+        "selected": "immutable-result",
+        "match": true,
+        "ms": 605,
+        "advice": {
+          "source": "local-model",
+          "input": "\"  ADA@Example.com  \"",
+          "expected": "\"ada@example.com\"",
+          "actual": "\"ADA@Example.com\"",
+          "builtIn": "The outer spaces are gone. Inspect whether the value your function returns has been lowercased.",
+          "probe": {
+            "id": "immutable-result",
+            "hint": "Capture the value returned by lowercase() and inspect it beside the original string. Kotlin strings are immutable."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "02",
+        "case": "normalize",
+        "preferred": "return-value",
+        "selected": "return-value",
+        "match": true,
+        "ms": 526,
+        "advice": {
+          "source": "local-model",
+          "input": "\"  ADA@Example.com  \"",
+          "expected": "\"ada@example.com\"",
+          "actual": "\"ADA@Example.com\"",
+          "builtIn": "The outer spaces are gone. Inspect whether the value your function returns has been lowercased.",
+          "probe": {
+            "id": "return-value",
+            "hint": "Compare the computed normalized value with the expression after return. A correct intermediate value can still be discarded."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "03",
+        "case": "normalize",
+        "preferred": "both-parts",
+        "selected": "both-parts",
+        "match": true,
+        "ms": 756,
+        "advice": {
+          "source": "local-model",
+          "input": "\"  ADA@Example.com  \"",
+          "expected": "\"ada@example.com\"",
+          "actual": "Another string (value withheld)",
+          "builtIn": "Trim the input and lowercase the resulting string. Compare what your function returns with the expected email.",
+          "probe": {
+            "id": "both-parts",
+            "hint": "Check the local part and domain separately after normalization. Both parts of this exercise's expected result are lowercase."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "04",
+        "case": "extra-at",
+        "preferred": "split-size",
+        "selected": "split-size",
+        "match": true,
+        "ms": 661,
+        "advice": {
+          "source": "local-model",
+          "input": "\"ada@@example.com\"",
+          "expected": "null",
+          "actual": "\"ada@@example.com\"",
+          "builtIn": "Verify that the normalized input has exactly one @ and non-empty text on both sides.",
+          "probe": {
+            "id": "split-size",
+            "hint": "Inspect split('@').size before unpacking the parts. Reading the first two elements alone can hide extra separators."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "05",
+        "case": "extra-at",
+        "preferred": "count-at",
+        "selected": "count-at",
+        "match": true,
+        "ms": 538,
+        "advice": {
+          "source": "local-model",
+          "input": "\"ada@@example.com\"",
+          "expected": "null",
+          "actual": "\"ada@@example.com\"",
+          "builtIn": "Verify that the normalized input has exactly one @ and non-empty text on both sides.",
+          "probe": {
+            "id": "count-at",
+            "hint": "Compare contains('@') with count { it == '@' } for a valid example and this failure. Only the count distinguishes one separator from two."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "06",
+        "case": "extra-at",
+        "preferred": "whole-match",
+        "selected": "whole-match",
+        "match": true,
+        "ms": 421,
+        "advice": {
+          "source": "local-model",
+          "input": "\"ada@@example.com\"",
+          "expected": "null",
+          "actual": "\"ada@@example.com\"",
+          "builtIn": "Verify that the normalized input has exactly one @ and non-empty text on both sides.",
+          "probe": {
+            "id": "whole-match",
+            "hint": "Check whether your pattern matches the entire string and whether either side can consume '@'. Test the pattern itself against this exact input."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "07",
+        "case": "missing-at",
+        "preferred": "index-missing",
+        "selected": "index-missing",
+        "match": true,
+        "ms": 415,
+        "advice": {
+          "source": "local-model",
+          "input": "\"ada.example.com\"",
+          "expected": "null",
+          "actual": "\"ada.example.com\"",
+          "builtIn": "An address needs exactly one @ separator. Reject input without one before checking the two parts.",
+          "probe": {
+            "id": "index-missing",
+            "hint": "Inspect indexOf('@') when the separator is missing. It returns -1, which must be handled before using the index."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "08",
+        "case": "blank",
+        "preferred": "early-return",
+        "selected": "early-return",
+        "match": true,
+        "ms": 339,
+        "advice": {
+          "source": "local-model",
+          "input": "\"  \"",
+          "expected": "null",
+          "actual": "\"\"",
+          "builtIn": "Check the trimmed value for emptiness before returning an address.",
+          "probe": {
+            "id": "early-return",
+            "hint": "Follow the branch that returns the blank or default value. Verify that the blank-input check runs before that return."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "09",
+        "case": "null-input",
+        "preferred": "nullable-access",
+        "selected": null,
+        "match": false,
+        "ms": 373,
+        "advice": {
+          "source": "local",
+          "input": "null",
+          "expected": "null",
+          "actual": "Threw an exception",
+          "builtIn": "The null input threw. Trace where raw is used before your null check or safe call.",
+          "note": "The model did not select an additional step."
+        }
+      },
+      {
+        "id": "10",
+        "case": "missing-local",
+        "preferred": "check-left",
+        "selected": "check-left",
+        "match": true,
+        "ms": 598,
+        "advice": {
+          "source": "local-model",
+          "input": "\"@example.com\"",
+          "expected": "null",
+          "actual": "\"@example.com\"",
+          "builtIn": "An @ at the start leaves the local part empty. Verify that both sides contain text.",
+          "probe": {
+            "id": "check-left",
+            "hint": "Inspect the first split part independently from the domain. A valid domain does not make an empty local part valid."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "11",
+        "case": "missing-domain",
+        "preferred": "check-right",
+        "selected": "check-right",
+        "match": true,
+        "ms": 413,
+        "advice": {
+          "source": "local-model",
+          "input": "\"ada@\"",
+          "expected": "null",
+          "actual": "\"ada@\"",
+          "builtIn": "An @ at the end leaves the domain empty. Verify that both sides contain text.",
+          "probe": {
+            "id": "check-right",
+            "hint": "Inspect substringAfter('@') for a trailing separator. The separator exists, but the string after it is empty."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "12",
+        "case": "whitespace",
+        "preferred": "inspect-trim",
+        "selected": "inspect-trim",
+        "match": true,
+        "ms": 349,
+        "advice": {
+          "source": "local-model",
+          "input": "\"ada smith@example.com\"",
+          "expected": "null",
+          "actual": "\"ada smith@example.com\"",
+          "builtIn": "Trim removes whitespace at the edges. Check for whitespace anywhere in the trimmed address as well.",
+          "probe": {
+            "id": "inspect-trim",
+            "hint": "Compare the value before and after trim() for this exact input. The space between 'ada' and 'smith' will still be there."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      }
+    ],
+    "holdout": [
+      {
+        "id": "R1",
+        "case": "blank",
+        "preferred": "trim-blank",
+        "selected": "trim-blank",
+        "match": true,
+        "ms": 370,
+        "advice": {
+          "source": "local-model",
+          "input": "\"  \"",
+          "expected": "null",
+          "actual": "\"\"",
+          "builtIn": "Check the trimmed value for emptiness before returning an address.",
+          "probe": {
+            "id": "trim-blank",
+            "hint": "Compare the string length immediately before and after trim(). Check for emptiness on the trimmed value."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "R2",
+        "case": "null-input",
+        "preferred": "null-default",
+        "selected": "null-default",
+        "match": true,
+        "ms": 372,
+        "advice": {
+          "source": "local-model",
+          "input": "null",
+          "expected": "null",
+          "actual": "\"\"",
+          "builtIn": "Handle null before validating the address. The function should return null for missing input.",
+          "probe": {
+            "id": "null-default",
+            "hint": "Trace what the default expression produces when raw is null. Check whether that substitute value reaches return instead of null."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "R3",
+        "case": "missing-domain",
+        "preferred": "right-index",
+        "selected": "right-index",
+        "match": true,
+        "ms": 371,
+        "advice": {
+          "source": "local-model",
+          "input": "\"ada@\"",
+          "expected": "null",
+          "actual": "\"ada@\"",
+          "builtIn": "An @ at the end leaves the domain empty. Verify that both sides contain text.",
+          "probe": {
+            "id": "right-index",
+            "hint": "Compare the separator index with the string's lastIndex. If they are equal, there is no domain to validate."
+          },
+          "note": "Model: Qwen3-4B \u00b7 selected on this machine."
+        }
+      },
+      {
+        "id": "R4",
+        "case": "normalize",
+        "preferred": null,
+        "selected": null,
+        "match": true,
+        "ms": 342,
+        "advice": {
+          "source": "local",
+          "input": "\"  ADA@Example.com  \"",
+          "expected": "\"ada@example.com\"",
+          "actual": "\"ADA@Example.com\"",
+          "builtIn": "The outer spaces are gone. Inspect whether the value your function returns has been lowercased.",
+          "note": "The model did not select an additional step."
+        }
+      }
+    ],
+    "offline": [
+      {
+        "id": "01",
+        "case": "normalize",
+        "preferred": "immutable-result",
+        "selected": null,
+        "match": false,
+        "ms": 4,
+        "advice": {
+          "source": "local",
+          "input": "\"  ADA@Example.com  \"",
+          "expected": "\"ada@example.com\"",
+          "actual": "\"ADA@Example.com\"",
+          "builtIn": "The outer spaces are gone. Inspect whether the value your function returns has been lowercased.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "02",
+        "case": "normalize",
+        "preferred": "return-value",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"  ADA@Example.com  \"",
+          "expected": "\"ada@example.com\"",
+          "actual": "\"ADA@Example.com\"",
+          "builtIn": "The outer spaces are gone. Inspect whether the value your function returns has been lowercased.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "03",
+        "case": "normalize",
+        "preferred": "both-parts",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"  ADA@Example.com  \"",
+          "expected": "\"ada@example.com\"",
+          "actual": "Another string (value withheld)",
+          "builtIn": "Trim the input and lowercase the resulting string. Compare what your function returns with the expected email.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "04",
+        "case": "extra-at",
+        "preferred": "split-size",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"ada@@example.com\"",
+          "expected": "null",
+          "actual": "\"ada@@example.com\"",
+          "builtIn": "Verify that the normalized input has exactly one @ and non-empty text on both sides.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "05",
+        "case": "extra-at",
+        "preferred": "count-at",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"ada@@example.com\"",
+          "expected": "null",
+          "actual": "\"ada@@example.com\"",
+          "builtIn": "Verify that the normalized input has exactly one @ and non-empty text on both sides.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "06",
+        "case": "extra-at",
+        "preferred": "whole-match",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"ada@@example.com\"",
+          "expected": "null",
+          "actual": "\"ada@@example.com\"",
+          "builtIn": "Verify that the normalized input has exactly one @ and non-empty text on both sides.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "07",
+        "case": "missing-at",
+        "preferred": "index-missing",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"ada.example.com\"",
+          "expected": "null",
+          "actual": "\"ada.example.com\"",
+          "builtIn": "An address needs exactly one @ separator. Reject input without one before checking the two parts.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "08",
+        "case": "blank",
+        "preferred": "early-return",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"  \"",
+          "expected": "null",
+          "actual": "\"\"",
+          "builtIn": "Check the trimmed value for emptiness before returning an address.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "09",
+        "case": "null-input",
+        "preferred": "nullable-access",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "null",
+          "expected": "null",
+          "actual": "Threw an exception",
+          "builtIn": "The null input threw. Trace where raw is used before your null check or safe call.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "10",
+        "case": "missing-local",
+        "preferred": "check-left",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"@example.com\"",
+          "expected": "null",
+          "actual": "\"@example.com\"",
+          "builtIn": "An @ at the start leaves the local part empty. Verify that both sides contain text.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "11",
+        "case": "missing-domain",
+        "preferred": "check-right",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"ada@\"",
+          "expected": "null",
+          "actual": "\"ada@\"",
+          "builtIn": "An @ at the end leaves the domain empty. Verify that both sides contain text.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      },
+      {
+        "id": "12",
+        "case": "whitespace",
+        "preferred": "inspect-trim",
+        "selected": null,
+        "match": false,
+        "ms": 2,
+        "advice": {
+          "source": "local",
+          "input": "\"ada smith@example.com\"",
+          "expected": "null",
+          "actual": "\"ada smith@example.com\"",
+          "builtIn": "Trim removes whitespace at the edges. Check for whitespace anywhere in the trimmed address as well.",
+          "note": "Local model unavailable or returned an unusable choice. You can continue with the built-in hint."
+        }
+      }
+    ]
+  }
+}

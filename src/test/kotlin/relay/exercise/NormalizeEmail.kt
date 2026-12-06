@@ -1,22 +1,27 @@
 package relay.exercise
 
+import relay.displayCheckValue
+import relay.emailCases
+import relay.exceptionReport
+import relay.failureReport
+import relay.gson
+
 // Replace this starter implementation. Run ./mvnw -q -P kotlin-practice test-compile exec:java to check it.
 private fun normalizeEmail(raw: String?): String? = raw
 
 fun main() {
-    val cases = listOf(
-        "  ADA@Example.com  " to "ada@example.com",
-        null to null,
-        "  " to null,
-        "ada.example.com" to null,
-        "ada@@example.com" to null,
-        "@example.com" to null,
-        "ada@" to null,
-        "ada smith@example.com" to null
-    )
-    for ((input, expected) in cases) {
-        val actual = normalizeEmail(input)
-        check(actual == expected) { "Input <$input> expected <$expected>, got <$actual>" }
+    for (case in emailCases) {
+        val actual = try {
+            normalizeEmail(case.input)
+        } catch (exception: Exception) {
+            println(case.exceptionReport())
+            throw IllegalStateException("The function threw while checking ${case.id}.", exception)
+        }
+        if (actual != case.expected) {
+            println(case.failureReport(actual))
+            error("Input ${displayCheckValue(case.input)} expected ${displayCheckValue(case.expected)}, " +
+                "got ${gson.toJson(actual?.take(120))}.")
+        }
     }
-    println("PASS: ${cases.size} email normalization cases.")
+    println("PASS: ${emailCases.size} email normalization cases.")
 }

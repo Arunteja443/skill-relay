@@ -1,0 +1,6 @@
+[
+  {"id":"H1","report":"SKILL_RELAY_FAIL v1 normalize trimmed","approach":"The string I'm logging a line above already matches the target. The caller gets the value I stored when the method began.","preferred":"return-value"},
+  {"id":"H2","report":"SKILL_RELAY_FAIL v1 missing-at exception","approach":"Even when the delimiter is absent, I still grab the second element of the pieces list.","preferred":"split-missing"},
+  {"id":"H3","report":"SKILL_RELAY_FAIL v1 whitespace unchanged","approach":"The edges are clean. I walk the remaining characters with a predicate, but it still says nothing needs rejecting.","preferred":"any-whitespace"},
+  {"id":"H4","report":"SKILL_RELAY_FAIL v1 extra-at unchanged","approach":"I am not sure what code path ran.","preferred":null}
+]

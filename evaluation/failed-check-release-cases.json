@@ -1,0 +1,6 @@
+[
+  {"id":"R1","report":"SKILL_RELAY_FAIL v1 blank trimmed","approach":"I check whether the original input has length zero and only remove surrounding whitespace later on.","preferred":"trim-blank"},
+  {"id":"R2","report":"SKILL_RELAY_FAIL v1 null-input empty","approach":"I use an Elvis expression to put an empty placeholder in the variable when there is no email. It looks like the placeholder is making it back to the caller.","preferred":"null-default"},
+  {"id":"R3","report":"SKILL_RELAY_FAIL v1 missing-domain unchanged","approach":"I get the numerical location of the delimiter and compare it to the length. I might be using the wrong position for the last character.","preferred":"right-index"},
+  {"id":"R4","report":"SKILL_RELAY_FAIL v1 normalize trimmed","approach":"I'm not sure what I changed or where to look yet.","preferred":null}
+]

@@ -70,6 +70,14 @@ class FileStates(private val directory: Path) {
 fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, coach: Coach): HttpServer {
     val server = HttpServer.create(address, 0)
     val coachingSlots = Semaphore(2)
+    fun <T> coachWhenReady(onBusy: () -> T, operation: () -> T): T {
+        if (!coachingSlots.tryAcquire()) return onBusy()
+        try {
+            return operation()
+        } finally {
+            coachingSlots.release()
+        }
+    }
     server.executor = Executors.newFixedThreadPool(8) { r -> Thread(r, "relay-request").apply { isDaemon = true } }
     server.createContext("/") { ex ->
         fun reply(status: Int, value: ByteArray, type: String) {
@@ -113,7 +121,8 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
             if (ex.requestHeaders.getFirst("Host") !in allowedHosts) {
                 error(403, "Use the local app address")
             } else if (path == "/api/catalog" && method == "GET") {
-                json(200, mapOf("skills" to planner.skills, "goals" to planner.goals))
+                json(200, mapOf("skills" to planner.skills, "goals" to planner.goals,
+                    "failedCheckModel" to (coach is LocalModelCoach)))
             } else if (path.startsWith("/api/")) {
                 val session = ex.requestHeaders["Cookie"].orEmpty().flatMap { it.split(';') }.map(String::trim)
                     .firstOrNull { it.startsWith("relay=") }?.substringAfter("=")?.let {
@@ -154,16 +163,40 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                         val state = store.get(session)
                         val profile = requireNotNull(state.profile) { "Save a profile first" }
                         val step = requireNotNull(planner.plan(profile, state.done).next) { "No incomplete step" }
-                        val result = if (coachingSlots.tryAcquire()) {
-                            try {
-                                coach.suggest(planner.goals.first { it.id == profile.goal }.label, step, profile.minutes)
-                            } finally {
-                                coachingSlots.release()
-                            }
-                        } else {
+                        val result = coachWhenReady({
                             fallback(step, "The coach is busy. Here is the built-in exercise and hint.")
+                        }) {
+                            coach.suggest(planner.goals.first { it.id == profile.goal }.label, step, profile.minutes)
                         }
                         json(200, mapOf("stepId" to step.id, "coaching" to result))
+                    }
+                    "/api/check-coach" to "POST" -> {
+                        val input = JsonParser.parseString(readBody()).asJsonObject
+                        fun text(name: String, limit: Int): String? = input.get(name)?.let { value ->
+                            require(value.isJsonPrimitive && value.asJsonPrimitive.isString && value.asString.length <= limit) {
+                                "Use one short line for the $name."
+                            }
+                            value.asString.also { require(it.none(Char::isISOControl)) { "Use one line for the $name." } }
+                        }
+                        val failure = parseFailureReport(requireNotNull(text("report", 100)) { "Paste a failed check report." })
+                        val approach = text("approach", 200)?.trim().orEmpty()
+                        val stepId = requireNotNull(input.getAsJsonPrimitive("stepId")?.takeIf { it.isNumber }
+                            ?.asString?.toIntOrNull()) { "Choose the Kotlin starter step." }
+                        val useModel = input.get("useModel")?.let {
+                            require(it.isJsonPrimitive && it.asJsonPrimitive.isBoolean) { "Choose whether to use the model." }
+                            it.asBoolean
+                        } ?: true
+                        val state = store.get(session)
+                        val profile = requireNotNull(state.profile) { "Save a profile first." }
+                        val step = planner.plan(profile, state.done).next
+                            ?.takeIf { it.id == stepId && it.exerciseFile == KOTLIN_EXERCISE_FILE }
+                            ?: throw ProgressConflict("Open the Kotlin starter exercise to coach a failed check.")
+                        val result = if (!useModel) failure.advice() else coachWhenReady({
+                            failure.advice("The coach is busy. Here is the built-in hint.")
+                        }) {
+                            coach.diagnose(failure, approach)
+                        }
+                        json(200, mapOf("stepId" to step.id, "check" to step.passCheck, "advice" to result))
                     }
                     else -> error(404, "Not found")
                 }

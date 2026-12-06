@@ -84,6 +84,21 @@
             <button type="button" id="coach" class="secondary">Get coaching</button>
             <div id="coaching" aria-live="polite"></div>
           </section>
+          <details id="failed-check-panel" class="coach-panel" hidden>
+            <summary>Help with a failed check</summary>
+            <form id="failed-check-form">
+              <label for="failed-report">Check report</label>
+              <p class="muted" id="failed-report-help">Copy the line that starts with <code>SKILL_RELAY_FAIL</code> from the practice check.</p>
+              <input id="failed-report" maxlength="100" aria-describedby="failed-report-help" required autocomplete="off">
+              <div id="failed-approach-fields" hidden>
+                <label for="failed-approach">What did you try? <span class="muted">Optional</span></label>
+                <p class="muted" id="failed-approach-help">A short note helps the local model choose a more specific experiment.</p>
+                <input id="failed-approach" maxlength="200" aria-describedby="failed-approach-help" autocomplete="off">
+              </div>
+              <button type="submit" id="failed-submit" class="secondary">Get debugging help</button>
+            </form>
+            <div id="failed-advice" aria-live="polite"></div>
+          </details>
           <section id="plan-notes" class="plan-section" aria-labelledby="plan-notes-title" hidden>
             <h3 id="plan-notes-title">Plan changes</h3>
             <ul id="scope-notes" class="notes"></ul>

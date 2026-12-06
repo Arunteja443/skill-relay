@@ -35,18 +35,24 @@ Open [NormalizeEmail.kt](src/test/kotlin/relay/exercise/NormalizeEmail.kt) and i
 
 The starter fails the check until you implement the function. Success prints `PASS: 8 email normalization cases.` Then mark Kotlin complete in the app and continue to the next step.
 
+### Get help with a failed check
+
+While Kotlin is the next step, open **Help with a failed check**. Paste the single `SKILL_RELAY_FAIL` line printed by the practice runner. Skill Relay shows the fixture input, expected result, observed result, and a built-in hint. The report uses a known case and result category. The terminal displays the actual value locally if it falls outside those categories.
+
+When a loopback model is configured, you can add a short description of what you tried. The model picks a debugging experiment from reviewed options for that case. The built-in hint appears while the model runs and stays available if the model stops. The same Maven command checks your next attempt. See [the failed-check evaluation](evaluation/README.md) for the comparison.
+
 ## Optional model coaching
 
 ### On this machine
 
-Skill Relay supports a loopback OpenAI-compatible Chat Completions server with JSON schema. For the demo setup, use [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13004) and [Qwen2.5-0.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF), whose weights are about 0.5 GB. Use two terminals and substitute the path to your downloaded model.
+Skill Relay supports a loopback OpenAI-compatible Chat Completions server with JSON schema. The failed-check evaluation uses [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) and [Qwen3-4B Q4_K_M](https://huggingface.co/Qwen/Qwen3-4B-GGUF), whose weights are about 2.5 GB. Use two terminals and substitute the path to your downloaded model. The example enables GPU offload. Use `-ngl 0` for a CPU-only run.
 
 ```sh
-llama-server -m /path/to/qwen2.5-0.5b-instruct-q4_k_m.gguf --alias Qwen2.5-0.5B-Instruct --host 127.0.0.1 --port 11434 -ngl 0 -c 2048 -np 1
+llama-server -m /path/to/Qwen3-4B-Q4_K_M.gguf --alias Qwen3-4B --host 127.0.0.1 --port 11434 -ngl 99 -c 2048 -np 1 --reasoning off
 ```
 
 ```sh
-RELAY_LOCAL_MODEL=Qwen2.5-0.5B-Instruct ./mvnw compile exec:java
+RELAY_LOCAL_MODEL=Qwen3-4B ./mvnw compile exec:java
 ```
 
 Use `RELAY_LOCAL_MODEL_PORT` if your model server listens on a different port. Request coaching and look for **Local model coaching**. Stop the model server while Skill Relay remains running, then request coaching again to see the built-in exercise and pass check. Local mode sends no API credential.
@@ -55,8 +61,8 @@ Use `RELAY_LOCAL_MODEL_PORT` if your model server listens on a different port. R
 
 Set `OPENAI_API_KEY` using your secure credential workflow before starting the app. Optionally set `OPENAI_MODEL` to a model that supports structured outputs. The default is `gpt-4.1-mini`. Provider usage may incur charges.
 
-Coaching receives the next-step context, which can include the goal and an applicable skill transfer. Stored profile records and session cookies stay local. Model results are displayed as text. The application controls the plan and records progress when the learner acts.
+General coaching receives the next-step context, which can include the goal and an applicable skill transfer. Stored profile records and session cookies stay local. Failed-check coaching uses the built-in hints in hosted mode. The application controls the plan and records progress when the learner acts.
 
 ## Release provenance
 
-The local repository starts with a source snapshot imported from the historical judge packet and records subsequent changes from decision D5 onward. The packet records abbreviated hashes for the original pre-import history. The corresponding Git objects were unavailable in this workspace, so the local import has its own history. The previous screen recording predates v1.2.0. See the [changelog](CHANGELOG.md), [demo recording plan](DEMO.md), [decision log](.worklog/README.md), and [starter spec](STARTER-SPEC.md).
+The local repository starts with a source snapshot imported from the historical judge packet and records subsequent changes from decision D5 onward. The packet records abbreviated hashes for the original pre-import history. The corresponding Git objects were unavailable in this workspace, so the local import has its own history. See the [changelog](CHANGELOG.md), [demo recording plan](DEMO.md), [decision log](.worklog/README.md), and [starter spec](STARTER-SPEC.md).

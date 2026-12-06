@@ -145,6 +145,9 @@ function syncControls() {
   $("profile-controls").disabled = !ready || mutating;
   $("save").textContent = mutating ? "Please wait…" : "Save learning plan";
   $("coach").disabled = mutating || !!coachRequest;
+  for (const id of ["failed-report", "failed-approach", "failed-submit"]) {
+    $(id).disabled = mutating || !!coachRequest;
+  }
   document.querySelectorAll("[data-progress]").forEach(button => {
     button.disabled = mutating;
   });
@@ -154,6 +157,7 @@ function clearCoaching() {
   coachRequest?.abort();
   coachRequest = undefined;
   $("coaching").replaceChildren();
+  $("failed-advice").replaceChildren();
 }
 
 async function mutate(statusId, operation) {
@@ -341,6 +345,12 @@ function render(snapshot) {
     renderFeatured(plan.next);
     $("coach-panel").hidden = !plan.next;
     $("coach").textContent = plan.next?.passCheck ? "Get a coaching hint" : "Tailor this exercise";
+    $("failed-check-panel").hidden = !plan.next?.exerciseFile;
+    $("failed-approach-fields").hidden = !catalog.failedCheckModel;
+    if (!plan.next?.exerciseFile) {
+      $("failed-check-panel").open = false;
+      $("failed-check-form").reset();
+    }
     renderPlanNotes(plan, savedScope(snapshot.profile.goal));
     $("credits-panel").hidden = !plan.credits.length;
     $("credits").replaceChildren(...plan.credits.map(credit => {
@@ -450,6 +460,60 @@ $("coach").addEventListener("click", async () => {
     else $("coaching").replaceChildren(element("p", "The saved step changed. Reload to continue with the current plan.", "feedback"));
   } catch (error) {
     if (coachRequest === request) $("coaching").replaceChildren(element("p", error.message, "feedback error"));
+  } finally {
+    if (coachRequest === request) {
+      coachRequest = undefined;
+      syncControls();
+    }
+  }
+});
+
+function showFailedAdvice(advice) {
+  const card = element("div", null, "coaching-card");
+  const facts = element("dl", null, "check-facts");
+  for (const [label, value] of [["Input", advice.input], ["Expected", advice.expected], ["Actual", advice.actual]]) {
+    const definition = element("dd");
+    definition.append(element("code", value));
+    facts.append(element("dt", label), definition);
+  }
+  card.append(element("p", "From the pasted check report", "muted"), facts,
+    element("strong", "Built-in hint"), element("p", advice.builtIn));
+  if (advice.probe) {
+    card.append(element("strong", "Model-selected debugging step"), element("p", advice.probe.hint));
+  }
+  if (advice.note) card.append(element("p", advice.note, "muted"));
+  $("failed-advice").replaceChildren(card);
+}
+
+$("failed-check-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const step = saved?.plan?.next;
+  if (!step?.exerciseFile || mutating || coachRequest) return;
+  const request = new AbortController();
+  const report = $("failed-report").value.trim();
+  const approach = $("failed-approach").value.trim();
+  const body = {report, stepId: step.id};
+  let showedBuiltIn = false;
+  coachRequest = request;
+  syncControls();
+  $("failed-advice").replaceChildren(element("p", "Reading the failed check…", "feedback"));
+  try {
+    const initial = await call("check-coach", {...body, useModel: false}, request.signal);
+    if (coachRequest !== request) return;
+    showFailedAdvice(initial.advice);
+    showedBuiltIn = true;
+    if (catalog.failedCheckModel && approach) {
+      $("failed-advice").append(element("p", "Checking your note with the local model…", "feedback"));
+      const response = await call("check-coach", {...body, approach}, request.signal);
+      if (coachRequest === request) showFailedAdvice(response.advice);
+    }
+  } catch (error) {
+    if (coachRequest !== request) return;
+    const message = element("p", error.message, "feedback error");
+    if (showedBuiltIn) {
+      $("failed-advice").querySelector(".feedback")?.remove();
+      $("failed-advice").append(message);
+    } else $("failed-advice").replaceChildren(message);
   } finally {
     if (coachRequest === request) {
       coachRequest = undefined;

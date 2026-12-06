@@ -1,4 +1,4 @@
-# Skill Relay v1.2.0 demo recording plan
+# Skill Relay v1.3.0 demo recording plan
 
 Record the running app, editor and terminal in one screen capture under three minutes. Use the fictional profile, a fresh browser session, and the local model setup in the [README](README.md). Warm the Maven cache and local model beforehand. Keep account details, notifications, credentials and personal paths out of frame. The earlier video covers an older build.
 
@@ -6,10 +6,10 @@ Record the running app, editor and terminal in one screen capture under three mi
 |---|---|
 | 0:00–0:25 | Load the fictional profile. Show the TypeScript and MySQL skill levels, 20-minute session, and Kotlin REST API goal. Save the profile. |
 | 0:25–0:55 | Show Kotlin as the first action and reveal the earned API and SQL foundations. Include Linux and exclude Docker, then scroll to the resulting plan so the viewer sees both changes take effect. |
-| 0:55–1:25 | Request a coaching hint for the Kotlin exercise. Show the local-model badge and useful hint alongside the unchanged task and pass check. |
-| 1:25–1:55 | Stop the local model server on screen, leave Skill Relay running, and request coaching again. Show the built-in exercise and the same pass check. |
-| 1:55–2:25 | Show the implemented Kotlin function and run `./mvnw -q -P kotlin-practice test-compile exec:java`. Show all eight passing cases, then mark the step complete and show the next action. |
-| 2:25–2:55 | Save the LLM-powered service goal and show Kotlin named among earlier completions. Switch back to the REST API goal and reload. Show Kotlin complete and Linux and Docker scope selections retained. |
+| 0:55–1:30 | Run two buggy versions of the Kotlin exercise. Paste each real report into the coach. Show Qwen selecting different diagnostic steps from the learner's notes. |
+| 1:30–1:55 | Try a different approach for the same failure. Stop Qwen on screen and retry. Show the built-in hint, evidence and original pass check. |
+| 1:55–2:20 | Run `./mvnw -q -P kotlin-practice test-compile exec:java` against a corrected practice copy. Show eight passing cases and mark Kotlin complete. |
+| 2:20–2:55 | Change the goal and show the earlier completion by name. Switch back and reload. Show the saved scope and completed Kotlin step. |
 
 ## Submission handoff
 

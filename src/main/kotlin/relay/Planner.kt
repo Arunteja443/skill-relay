@@ -16,7 +16,7 @@ data class Plan(val steps: List<Step>, val credits: List<Credit>, val next: Step
                 val estimatedSessions: Int, val completedOutsidePlan: Int, val completedOutside: List<String>,
                 val scopeNotes: List<String>)
 
-private const val KOTLIN_EXERCISE_FILE = "src/test/kotlin/relay/exercise/NormalizeEmail.kt"
+internal const val KOTLIN_EXERCISE_FILE = "src/test/kotlin/relay/exercise/NormalizeEmail.kt"
 private const val KOTLIN_CHECK_COMMAND = "./mvnw -q -P kotlin-practice test-compile exec:java"
 private const val KOTLIN_CHECK_EXPECTED = "PASS: 8 email normalization cases."
 private val kotlinApiExercise = Exercise(

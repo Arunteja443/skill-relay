@@ -10,7 +10,12 @@ import java.time.Duration
 
 data class Coaching(val source: String, val task: String, val check: String, val note: String? = null,
                     val hint: String? = null)
-fun interface Coach { fun suggest(goal: String, step: Step, minutes: Int): Coaching }
+fun interface Coach {
+    fun suggest(goal: String, step: Step, minutes: Int): Coaching
+
+    fun diagnose(failure: CheckFailure, approach: String): FailureAdvice =
+        failure.advice("Built-in guidance is available for this check. Targeted selection uses a local model.")
+}
 
 fun fallback(step: Step, note: String) = Coaching("local", step.outcome,
     step.passCheck ?: "Run your example from a clean start and record the result that demonstrates ${step.name}.",
@@ -54,6 +59,9 @@ private fun parseCoaching(resultText: String, source: String, step: Step, note: 
     else Coaching(source, bounded("task"), bounded("check"), note)
 }
 
+private const val DEBUG_INSTRUCTIONS = "You classify short learner notes. Pick the one letter that most specifically matches what the learner says. " +
+    "If the note does not say anything about their implementation, pick N. Return only JSON with choice."
+
 class LocalModelCoach(private val port: Int, private val model: String) : Coach {
     init {
         require(port in 1..65535) { "Set a valid RELAY_LOCAL_MODEL_PORT" }
@@ -79,20 +87,8 @@ class LocalModelCoach(private val port: Int, private val model: String) : Coach 
             "Goal: $goal\nTarget skill: ${step.name}\nBaseline: ${step.outcome}\n" +
                 "Transferable experience: ${step.transfer ?: "not specified"}\nTime available: $minutes minutes."
         }
-        val body = mapOf("model" to model, "max_tokens" to 190, "temperature" to 0,
-            "response_format" to mapOf("type" to "json_schema", "json_schema" to
-                mapOf("name" to "coaching", "strict" to true, "schema" to coachSchema(step))),
-            "messages" to listOf(mapOf("role" to "system", "content" to localInstructions),
-                mapOf("role" to "user", "content" to exercise)))
         return try {
-            val request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(45))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(gson.toJson(body))).build()
-            val response = client.send(request, HttpResponse.BodyHandlers.ofString())
-            check(response.statusCode() in 200..299)
-            val payload = JsonParser.parseString(response.body()).asJsonObject
-            val output = payload.getAsJsonArray("choices").first().asJsonObject
-                .getAsJsonObject("message").get("content").asString
+            val output = complete(localInstructions, exercise, coachSchema(step), 190)
             parseCoaching(output, "local-model", step, "Model: $model · generated on this machine.")
         } catch (failure: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -100,6 +96,49 @@ class LocalModelCoach(private val port: Int, private val model: String) : Coach 
         } catch (failure: Exception) {
             fallback(step, "Local model unavailable. Showing the built-in exercise; your plan and progress are unchanged.")
         }
+    }
+
+    override fun diagnose(failure: CheckFailure, approach: String): FailureAdvice {
+        if (approach.isBlank()) return failure.advice("Add what you tried to get a more targeted experiment.")
+        val choices = failure.case.probes.mapIndexed { index, probe -> ('A' + index).toString() to probe }.toMap()
+        val schema = mapOf(
+            "type" to "object",
+            "properties" to mapOf("choice" to mapOf("type" to "string", "enum" to (choices.keys + "N"))),
+            "required" to listOf("choice"), "additionalProperties" to false
+        )
+        val candidates = choices.entries.joinToString("\n") { (key, probe) -> "$key = ${probe.whenUseful}" }
+        val input = "Learner note: ${gson.toJson(approach)}\nWhich description best matches the note?\n" +
+            "$candidates\nN = The note does not describe a relevant approach."
+        return try {
+            val result = JsonParser.parseString(complete(DEBUG_INSTRUCTIONS, input, schema, 80, Duration.ofSeconds(10))).asJsonObject
+            check(result.keySet() == setOf("choice"))
+            val choice = result.getAsJsonPrimitive("choice").also { check(it.isString) }.asString
+            if (choice == "N") failure.advice("The model did not select an additional step.")
+            else failure.advice("Model: $model · selected on this machine.", choices.getValue(choice))
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+            failure.advice("Local model interrupted. You can continue with the built-in hint.")
+        } catch (error: Exception) {
+            failure.advice("Local model unavailable or returned an unusable choice. You can continue with the built-in hint.")
+        }
+    }
+
+    private fun complete(instructions: String, input: String, schema: Map<String, Any>, maxTokens: Int,
+                         timeout: Duration = Duration.ofSeconds(45)): String {
+        val body = mapOf("model" to model, "max_tokens" to maxTokens, "temperature" to 0,
+            "response_format" to mapOf("type" to "json_schema", "json_schema" to
+                mapOf("name" to "coaching", "strict" to true, "schema" to schema)),
+            "messages" to listOf(mapOf("role" to "system", "content" to instructions),
+                mapOf("role" to "user", "content" to input)))
+        val request = HttpRequest.newBuilder(endpoint).timeout(timeout)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(gson.toJson(body))).build()
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+        check(response.statusCode() in 200..299)
+        val payload = JsonParser.parseString(response.body()).asJsonObject
+        val choice = payload.getAsJsonArray("choices").first().asJsonObject
+        check(choice.get("finish_reason")?.takeUnless { it.isJsonNull }?.asString != "length")
+        return choice.getAsJsonObject("message").get("content").asString
     }
 }
 
