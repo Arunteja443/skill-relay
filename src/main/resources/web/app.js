@@ -112,13 +112,21 @@ function token(label, remove, focusTarget) {
 
 function renderDraftLists() {
   const draft = activeScope();
-  $("mark-known").textContent = known.has(Number($("known-skill").value)) ? "Update skill" : "Add skill";
+  updateSkillActions();
   $("known-list").replaceChildren(...[...known].map(([id, level]) =>
     token(skillName(id) + " · " + levelNames[level], () => known.delete(id), "known-skill")));
   $("scope-list").replaceChildren(
     ...[...draft.add].map(id => token("Include " + skillName(id), () => draft.add.delete(id), "scope-skill")),
     ...[...draft.remove].map(id => token("Exclude " + skillName(id), () => draft.remove.delete(id), "scope-skill"))
   );
+}
+
+function updateSkillActions() {
+  const current = $("known-skill").value;
+  $("mark-known").textContent = known.has(Number(current)) ? "Update skill" : "Add skill";
+  $("mark-known").disabled = !current;
+  $("scope-add").disabled = !$("scope-skill").value;
+  $("scope-remove").disabled = !$("scope-skill").value;
 }
 
 function fillProfile(profile) {
@@ -179,6 +187,8 @@ function formBody() {
 
 function syncControls() {
   $("profile-controls").disabled = !ready || mutating;
+  $("example").disabled = !ready || mutating;
+  $("example").textContent = mutating && !saved?.profile ? "Building plan…" : "Try a sample plan";
   $("save").textContent = mutating ? "Please wait…" : "Save learning plan";
   $("coach").disabled = mutating || !!coachRequest;
   for (const id of ["failed-report", "failed-approach", "failed-submit"]) {
@@ -281,9 +291,11 @@ function watchPractice(step, expiresInSeconds, status) {
         if (!mutating && snapshot.revision !== baseline.revision) {
           const completed = snapshot.revision === baseline.revision + 1 && snapshot.profile?.goal === baseline.profile.goal &&
             snapshot.plan?.steps.some(item => item.id === step.id && item.done);
+          const hadPracticeFocus = $("next").contains(document.activeElement);
           refreshPlan(snapshot);
           feedback("plan-status", completed ? "Kotlin check passed. Your plan advanced."
             : "Your saved plan changed. Get a fresh command if you still need to run the check.");
+          if (hadPracticeFocus) focusPlan("next-title");
           return;
         }
       } catch {
@@ -301,23 +313,31 @@ function watchPractice(step, expiresInSeconds, status) {
 
 function passCheck(step) {
   const section = element("div", null, "pass-check");
-  section.append(element("h4", "Pass check"));
+  section.append(element("h3", "Pass check"));
   if (!step.checkCommand) {
     section.append(element("p", step.passCheck));
     return section;
   }
-  section.append(element("p", "Run from the project root.", "command-instructions"));
+  const actions = element("div", null, "check-actions");
+  const details = element("details", null, "check-details");
+  const commandLabel = element("summary", step.linkedPractice ? "View or copy standalone command" : "View command");
+  details.append(commandLabel);
+  section.append(element("p", "Run the command from the project root.", "command-instructions"));
   const line = element("div", null, "command");
   const code = element("code", step.checkCommand);
-  const button = element("button", "Copy", "secondary");
+  const button = element("button", "Copy command", "secondary");
   button.type = "button";
-  button.setAttribute("aria-label", "Copy pass check command");
   const status = element("p", "", "feedback");
   status.setAttribute("role", "status");
   button.addEventListener("click", copyCommand(code, button, status));
   line.append(code, button);
-  section.append(line);
-  if (step.linkedPractice) addPracticeLink(section, step, code, status);
+  details.append(line);
+  if (step.linkedPractice) {
+    addPracticeLink(actions, step, details, code, commandLabel, status);
+    actions.append(element("p", "A passing linked check advances your plan.", "command-instructions"));
+    section.append(actions);
+  } else details.open = true;
+  section.append(details);
   if (step.checkExpected) {
     const expected = element("p", null, "expected");
     expected.append(element("span", "Expected output"), element("code", step.checkExpected));
@@ -327,8 +347,8 @@ function passCheck(step) {
   return section;
 }
 
-function addPracticeLink(section, step, code, status) {
-  const link = element("button", "Link and copy check", "secondary");
+function addPracticeLink(section, step, details, code, commandLabel, status) {
+  const link = element("button", "Copy linked check", "practice-button");
   link.type = "button";
   link.dataset.progress = "";
   let requesting = false;
@@ -341,6 +361,8 @@ function addPracticeLink(section, step, code, status) {
       const result = await call("practice/link", {expectedRevision: baseline.revision});
       if (!link.isConnected || mutating || saved !== baseline) return;
       code.textContent = result.command;
+      commandLabel.textContent = "View linked command";
+      details.open = true;
       watchPractice(step, result.expiresInSeconds, status);
       await copyCommand(code, link, status, " The linked command records a pass for 15 minutes.")();
     } catch (error) {
@@ -351,12 +373,11 @@ function addPracticeLink(section, step, code, status) {
     }
   });
   section.append(link);
-  section.append(element("p", "Link the command to advance this plan when all cases pass.", "command-instructions"));
 }
 
 function renderFeatured(step) {
   const card = $("next");
-  const heading = element("h3", step ? step.name : "You're caught up");
+  const heading = element("h2", step ? step.name : "You're caught up");
   heading.id = "next-title";
   heading.tabIndex = -1;
   if (!step) {
@@ -368,7 +389,13 @@ function renderFeatured(step) {
   card.replaceChildren(meta, heading, element("p", step.outcome));
   if (step.exerciseFile) {
     const path = element("p", "Edit ", "path");
-    path.append(element("code", step.exerciseFile));
+    const file = element("code");
+    const parts = step.exerciseFile.split("/");
+    parts.forEach((part, index) => {
+      file.append(part);
+      if (index < parts.length - 1) file.append("/", element("wbr"));
+    });
+    path.append(file);
     card.append(path);
   }
   if (step.transfer) card.append(element("p", step.transfer, "transfer"));
@@ -384,6 +411,7 @@ function renderRoadmap(plan) {
   $("steps").replaceChildren(...plan.steps.map(step => {
     const current = step.id === plan.next?.id;
     const entry = element("li");
+    entry.classList.add(current ? "current" : step.blockedBy ? "blocked" : step.done ? "done" : "upcoming");
     if (current) entry.setAttribute("aria-current", "step");
     const header = element("div", null, "step-header");
     const status = step.done ? (step.blockedBy ? "Completion kept · Blocked" : "Completed") : current ? "In focus · " + step.minutes + " min"
@@ -431,7 +459,9 @@ function render(snapshot) {
   clearCoaching();
   const plan = snapshot.plan;
   $("plan-content").hidden = !plan;
-  $("saved-goal").hidden = !plan;
+  $("welcome").hidden = !!plan;
+  $("workspace").classList.toggle("has-plan", !!plan);
+  $("profile-overview").hidden = !snapshot.profile;
   $("plan-progress").hidden = !plan?.steps.length;
 
   if (plan) {
@@ -439,7 +469,10 @@ function render(snapshot) {
     const total = plan.steps.length;
     const progress = $("plan-progress");
     const sessions = plan.estimatedSessions;
-    $("saved-goal").textContent = goalName(snapshot.profile.goal);
+    $("plan-title").textContent = goalName(snapshot.profile.goal);
+    const skills = snapshot.profile.known.length;
+    $("profile-overview").textContent = snapshot.profile.minutes + " min per session · " + skills +
+      (skills === 1 ? " skill added" : " skills added");
     $("plan-meta").textContent = done + " of " + total + " steps complete" +
       (plan.minutesLeft ? " · " + plan.minutesLeft + " min left · about " + sessions + " session" + (sessions === 1 ? "" : "s") : "");
     progress.max = Math.max(total, 1);
@@ -457,31 +490,38 @@ function render(snapshot) {
     $("credits-panel").hidden = !plan.credits.length;
     $("credits").replaceChildren(...plan.credits.map(credit => {
       const item = element("li");
-      item.append(element("strong", credit.skill), element("span", " · " + credit.reason));
+      item.append(element("strong", credit.skill), element("span", credit.reason));
       return item;
     }));
     renderRoadmap(plan);
   } else {
-    $("plan-meta").textContent = "Save a learning profile to see your roadmap.";
+    $("plan-title").textContent = "Build on what you know.";
+    $("plan-meta").textContent = "Choose a goal, get credit for skills you bring, and practise the next skill on your path.";
   }
   renderDraftLists();
   updateDraftStatus();
   syncControls();
 }
 
-$("profile-form").addEventListener("submit", event => {
-  event.preventDefault();
+function saveProfile() {
   if (!ready || mutating) return;
   const body = formBody();
   void mutate("profile-status", async () => {
     const snapshot = await call("profile", body);
     if (snapshot.revision !== saved.revision) {
+      const firstPlan = !saved.profile;
       scopeDrafts.set(body.goal, scopeDraft(savedScope(body.goal, snapshot)));
       render(snapshot);
+      if (firstPlan) $("profile-editor").open = false;
     } else updateDraftStatus();
     feedback("profile-status", "Learning plan saved.");
     focusPlan("plan-title");
   });
+}
+
+$("profile-form").addEventListener("submit", event => {
+  event.preventDefault();
+  saveProfile();
 });
 
 $("goal").addEventListener("change", () => {
@@ -502,8 +542,9 @@ $("mark-known").addEventListener("click", () => {
 });
 
 $("known-skill").addEventListener("change", () => {
-  if (ready) $("mark-known").textContent = known.has(Number($("known-skill").value)) ? "Update skill" : "Add skill";
+  if (ready) updateSkillActions();
 });
+$("scope-skill").addEventListener("change", updateSkillActions);
 
 for (const [button, add] of [["scope-add", true], ["scope-remove", false]]) {
   $(button).addEventListener("click", () => {
@@ -528,6 +569,7 @@ $("example").addEventListener("click", () => {
   fillProfile({goal, months: 36, minutes: 20, known: skills});
   renderDraftLists();
   dirty();
+  saveProfile();
 });
 
 function renderCoaching(response, step) {
@@ -573,19 +615,27 @@ $("coach").addEventListener("click", async () => {
 });
 
 function showFailedAdvice(advice) {
-  const card = element("div", null, "coaching-card");
+  const card = element("div", null, "coaching-card check-results");
   const facts = element("dl", null, "check-facts");
   for (const [label, value] of [["Input", advice.input], ["Expected", advice.expected], ["Actual", advice.actual]]) {
+    const fact = element("div", null, "check-fact");
     const definition = element("dd");
     definition.append(element("code", value));
-    facts.append(element("dt", label), definition);
+    fact.append(element("dt", label), definition);
+    facts.append(fact);
   }
-  card.append(element("p", "From the pasted check report", "muted"), facts,
-    element("strong", "Built-in hint"), element("p", advice.builtIn));
+  card.append(element("h4", "From the pasted check report"), facts);
+  const builtIn = element("div", null, "advice-block");
+  builtIn.append(element("strong", "Built-in hint"), element("p", advice.builtIn));
+  card.append(builtIn);
   if (advice.probe) {
-    card.append(element("strong", "Model-selected debugging step"), element("p", advice.probe.hint));
+    const model = element("div", null, "advice-block model-advice");
+    model.append(element("strong", "Model-selected debugging step"), element("p", advice.probe.hint));
+    if (advice.note) model.append(element("p", advice.note, "muted"));
+    card.append(model);
+  } else if (advice.note) {
+    card.append(element("p", advice.note, "muted"));
   }
-  if (advice.note) card.append(element("p", advice.note, "muted"));
   $("failed-advice").replaceChildren(card);
 }
 
@@ -631,10 +681,14 @@ $("failed-check-form").addEventListener("submit", async event => {
     catalog = await call("catalog");
     $("goal").replaceChildren(...catalog.goals.map(goal => new Option(goal.label, goal.id)));
     for (const id of ["known-skill", "scope-skill"]) {
-      $(id).replaceChildren(...catalog.skills.map(skill => new Option(skill.name, skill.id)));
+      const placeholder = new Option("Choose a skill", "");
+      placeholder.disabled = true;
+      $(id).replaceChildren(placeholder, ...catalog.skills.map(skill => new Option(skill.name, skill.id)));
+      $(id).value = "";
     }
     const initial = await call("state");
     fillProfile(initial.profile);
+    $("profile-editor").open = !initial.profile;
     ready = true;
     render(initial);
     feedback("profile-status", "");

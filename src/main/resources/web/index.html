@@ -8,113 +8,126 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#plan-title">Skip to learning plan</a>
   <header class="masthead">
     <div class="page-width masthead-inner">
-      <span class="brand">Skill Relay</span>
+      <a class="brand" href="#plan-title"><span class="brand-mark" aria-hidden="true"></span>Skill Relay</a>
+      <nav aria-label="Workspace">
+        <a href="#plan-title">Learning plan</a>
+        <a href="#profile-title">Profile</a>
+      </nav>
     </div>
   </header>
   <main class="page-width">
-    <div class="intro">
-      <h1>Build on what you know.</h1>
-      <p>Choose a goal, get credit for skills you bring, and practise the next skill on your path.</p>
-    </div>
-    <div class="layout">
-      <section class="panel profile-panel" aria-labelledby="profile-title">
-        <h2 id="profile-title">Learning profile</h2>
-        <form id="profile-form">
-          <fieldset id="profile-controls" disabled>
-            <legend class="sr-only">Edit your learning profile</legend>
-            <label for="goal">Goal</label>
-            <select id="goal" required></select>
-            <div class="field-pair">
-              <div>
-                <label for="months">Experience (months)</label>
-                <input id="months" type="number" min="0" max="600" value="0" required>
-              </div>
-              <div>
-                <label for="minutes">Minutes per session</label>
-                <input id="minutes" type="number" min="10" max="180" value="20" required>
-              </div>
-            </div>
-            <div class="profile-section">
-              <h3>Skills you bring</h3>
-              <label for="known-skill" class="sr-only">Existing skill</label>
-              <select id="known-skill"></select>
-              <div class="skill-controls">
-                <label for="level" class="sr-only">Skill level</label>
-                <select id="level">
-                  <option value="1">Introduced</option>
-                  <option value="2" selected>Working</option>
-                  <option value="3">Advanced</option>
-                </select>
-                <button type="button" id="mark-known" class="secondary">Add skill</button>
-              </div>
-              <ul id="known-list" class="tokens" aria-label="Your skills"></ul>
-            </div>
-            <details id="scope-controls">
-              <summary>Adjust goal scope</summary>
-              <label for="scope-skill">Skill</label>
-              <select id="scope-skill"></select>
-              <div class="button-pair">
-                <button type="button" id="scope-add" class="secondary">Include</button>
-                <button type="button" id="scope-remove" class="secondary">Exclude</button>
-              </div>
-              <ul id="scope-list" class="tokens" aria-label="Scope adjustments"></ul>
-            </details>
-            <div class="profile-actions">
-              <button id="save" type="submit">Save learning plan</button>
-              <button type="button" id="example" class="secondary">Load fictional profile</button>
-            </div>
-          </fieldset>
-        </form>
-        <p id="draft-status" class="notice" role="status" hidden></p>
-        <p id="profile-status" class="feedback" role="status">Loading Skill Relay…</p>
-      </section>
-      <section class="panel plan-panel" aria-labelledby="plan-title">
+    <div class="layout" id="workspace">
+      <section class="plan-panel" aria-labelledby="plan-title">
         <div class="plan-header">
-          <h2 id="plan-title" tabindex="-1">Saved learning plan</h2>
-          <p id="saved-goal" class="saved-goal" hidden></p>
-          <p id="plan-meta" class="muted">Save a learning profile to see your roadmap.</p>
+          <h1 id="plan-title" tabindex="-1">Build on what you know.</h1>
+          <p id="plan-meta" class="plan-meta">Choose a goal, get credit for skills you bring, and practise the next skill on your path.</p>
           <progress id="plan-progress" aria-label="Completed steps in this plan" hidden></progress>
           <p id="plan-status" class="feedback" role="status"></p>
         </div>
+        <section id="welcome" class="welcome" aria-labelledby="welcome-title">
+          <h2 id="welcome-title">Find your first exercise</h2>
+          <p>Start with a sample Kotlin REST API plan or build a plan from your own skills.</p>
+          <div class="welcome-actions">
+            <button type="button" id="example" disabled>Try a sample plan</button>
+            <a class="action-link" href="#profile-title">Set up my profile</a>
+          </div>
+        </section>
         <div id="plan-content" hidden>
           <article id="next" class="featured" aria-labelledby="next-title"></article>
-          <section id="coach-panel" class="coach-panel" aria-label="Coaching" hidden>
-            <button type="button" id="coach" class="secondary">Get coaching</button>
-            <div id="coaching" aria-live="polite"></div>
-          </section>
           <details id="failed-check-panel" class="coach-panel" hidden>
-            <summary>Help with a failed check</summary>
+            <summary>Check failed? Get debugging help</summary>
             <form id="failed-check-form">
-              <label for="failed-report">Check report</label>
-              <p class="muted" id="failed-report-help">Copy the line that starts with <code>SKILL_RELAY_FAIL</code> from the practice check.</p>
+              <label for="failed-report">Failed check report</label>
+              <p class="muted" id="failed-report-help">Paste the line that starts with <code>SKILL_RELAY_FAIL</code> from your terminal.</p>
               <input id="failed-report" maxlength="100" aria-describedby="failed-report-help" required autocomplete="off">
               <div id="failed-approach-fields" hidden>
                 <label for="failed-approach">What did you try? <span class="muted">Optional</span></label>
-                <p class="muted" id="failed-approach-help">A short note helps the local model choose a more specific experiment.</p>
+                <p class="muted" id="failed-approach-help">Describe what your code did. Local Qwen uses this to choose a debugging step.</p>
                 <input id="failed-approach" maxlength="200" aria-describedby="failed-approach-help" autocomplete="off">
               </div>
               <button type="submit" id="failed-submit" class="secondary">Get debugging help</button>
             </form>
             <div id="failed-advice" aria-live="polite"></div>
           </details>
-          <section id="plan-notes" class="plan-section" aria-labelledby="plan-notes-title" hidden>
-            <h3 id="plan-notes-title">Plan changes</h3>
-            <ul id="scope-notes" class="notes"></ul>
-            <p id="completed-outside" class="muted" hidden></p>
+          <section id="coach-panel" class="coach-panel" aria-label="Coaching" hidden>
+            <button type="button" id="coach" class="secondary">Get coaching</button>
+            <div id="coaching" aria-live="polite"></div>
           </section>
-          <section id="credits-panel" class="plan-section" aria-labelledby="credits-title" hidden>
-            <h3 id="credits-title">Skills you can skip</h3>
-            <ul id="credits" class="credit-list"></ul>
-          </section>
-          <section class="plan-section" aria-labelledby="steps-title">
+          <section class="panel roadmap" aria-labelledby="steps-title">
             <h3 id="steps-title">Roadmap</h3>
-            <ol id="steps" class="step-list"></ol>
+            <ol id="steps" class="step-list" role="list"></ol>
             <p id="empty-steps" class="muted" hidden>No exercises are needed for this scope.</p>
           </section>
         </div>
       </section>
+      <aside class="sidebar" aria-label="Profile and plan details">
+        <section class="panel profile-panel" aria-labelledby="profile-title">
+          <h2 id="profile-title" tabindex="-1">Learning profile</h2>
+          <p class="profile-overview muted" id="profile-overview" hidden></p>
+          <details id="profile-editor" class="profile-editor" open>
+            <summary>Edit profile and scope</summary>
+            <form id="profile-form">
+              <fieldset id="profile-controls" disabled>
+                <legend class="sr-only">Edit your learning profile</legend>
+                <label for="goal">Learning goal</label>
+                <select id="goal" required></select>
+                <div class="field-pair">
+                  <div>
+                    <label for="months">Experience (months)</label>
+                    <input id="months" type="number" min="0" max="600" value="0" required>
+                  </div>
+                  <div>
+                    <label for="minutes">Minutes per session</label>
+                    <input id="minutes" type="number" min="10" max="180" value="20" required>
+                  </div>
+                </div>
+                <div class="profile-section">
+                  <h3>Skills you bring</h3>
+                  <label for="known-skill">Existing skill</label>
+                  <select id="known-skill"></select>
+                  <label for="level">Proficiency</label>
+                  <div class="skill-controls">
+                    <select id="level">
+                      <option value="1">Introduced</option>
+                      <option value="2" selected>Working</option>
+                      <option value="3">Advanced</option>
+                    </select>
+                    <button type="button" id="mark-known" class="secondary">Add skill</button>
+                  </div>
+                  <ul id="known-list" class="tokens" aria-label="Your skills"></ul>
+                </div>
+                <details id="scope-controls">
+                  <summary>Adjust goal scope</summary>
+                  <label for="scope-skill">Skill</label>
+                  <select id="scope-skill"></select>
+                  <div class="button-pair">
+                    <button type="button" id="scope-add" class="secondary">Include</button>
+                    <button type="button" id="scope-remove" class="secondary">Exclude</button>
+                  </div>
+                  <ul id="scope-list" class="tokens" aria-label="Scope adjustments"></ul>
+                </details>
+                <div class="profile-actions">
+                  <button id="save" type="submit">Save learning plan</button>
+                </div>
+              </fieldset>
+            </form>
+          </details>
+          <p id="draft-status" class="notice" role="status" hidden></p>
+          <p id="profile-status" class="feedback" role="status">Loading Skill Relay…</p>
+        </section>
+        <section id="plan-notes" class="panel plan-section" aria-labelledby="plan-notes-title" hidden>
+          <h3 id="plan-notes-title">Plan changes</h3>
+          <ul id="scope-notes" class="notes"></ul>
+          <p id="completed-outside" class="muted" hidden></p>
+        </section>
+        <section id="credits-panel" class="panel plan-section" aria-labelledby="credits-title" hidden>
+          <h3 id="credits-title">Skills you can skip</h3>
+          <ul id="credits" class="credit-list"></ul>
+        </section>
+      </aside>
     </div>
   </main>
 </body>

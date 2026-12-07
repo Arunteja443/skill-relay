@@ -13,7 +13,7 @@ Install JDK 17 or newer. The wrapper downloads and verifies Maven 3.9.11 on firs
 ./mvnw compile exec:java
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Load the fictional profile and save it to see how TypeScript and MySQL experience carry into the Kotlin REST API goal. Core planning and the built-in pass checks work without a model or account.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Choose **Try a sample plan** to see how TypeScript and MySQL experience carry into the Kotlin REST API goal, or set up your own learning profile. Core planning and the built-in pass checks work without a model or account.
 
 The app listens on loopback. It stores profiles, scope choices and progress in the ignored `data/` directory and associates them with a browser cookie that refreshes with use. Reopen the same address in the same browser within 90 days to resume. Use `PORT` to pick a different port or `RELAY_DATA` to pick a different state directory.
 
@@ -29,7 +29,7 @@ The app listens on loopback. It stores profiles, scope choices and progress in t
 
 Open [NormalizeEmail.kt](src/test/kotlin/relay/exercise/NormalizeEmail.kt) and implement `normalizeEmail`. The exercise takes about 20 minutes and practises handling nullable input before building an endpoint.
 
-In Skill Relay, choose **Link and copy check** on the Kotlin exercise. Run the resulting command from the project root within 15 minutes. When all eight cases pass, the runner reports the result to the local app and the plan advances to the next skill. A failed run leaves progress unchanged and prints a report you can paste into the coach. Use the most recent linked command and get a fresh one after a saved plan change or server restart. On Windows, replace `./mvnw` with `.\mvnw.cmd`.
+In Skill Relay, choose **Copy linked check** on the Kotlin exercise. Run the resulting command from the project root within 15 minutes. When all eight cases pass, the runner reports the result to the local app and the plan advances to the next skill. A failed run leaves progress unchanged and prints a report you can paste into the coach. Use the most recent linked command and get a fresh one after a saved plan change or server restart. On Windows, replace `./mvnw` with `.\mvnw.cmd`.
 
 For a standalone run, use the command below. It prints the result in your terminal.
 
@@ -41,7 +41,7 @@ The starter fails the check until you implement the function. Success prints `PA
 
 ### Get help with a failed check
 
-While Kotlin is the next step, open **Help with a failed check**. Paste the single `SKILL_RELAY_FAIL` line printed by the practice runner. Skill Relay shows the fixture input, expected result, observed result, and a built-in hint. The report uses a known case and result category. The terminal displays the actual value locally if it falls outside those categories.
+While Kotlin is the next step, open **Check failed? Get debugging help**. Paste the single `SKILL_RELAY_FAIL` line printed by the practice runner. Skill Relay shows the fixture input, expected result, observed result, and a built-in hint. The report uses a known case and result category. The terminal displays the actual value locally if it falls outside those categories.
 
 When a loopback model is configured, you can add a short description of what you tried. The model picks a debugging experiment from reviewed options for that case. The built-in hint appears while the model runs and stays available if the model stops. The same Maven command checks your next attempt. See [the failed-check evaluation](evaluation/README.md) for the comparison.
 

@@ -111,3 +111,15 @@ Adapted from the official starter template. All entries are about the build, not
 - **Agent's role:** Implemented the terminal-to-plan flow and added coverage for failures, stale links and replay.
 - **Commits:** Locate via `git log --grep='Decision: D10'`.
 - **Verification:** All 16 automated tests passed. A linked Maven failure kept Kotlin active, and a linked pass advanced the browser to PostgreSQL without a reload. After model shutdown, the linked check worked and all 12 coach cases retained their built-in evidence. Qwen had matched 11 of 12 preferred steps and all four release cases. Claude Code reviewed the patch and approved the final follow-up.
+
+### D11. Make the next exercise the center of the workspace
+
+- **When / area:** Post-release local preview / learner interface.
+- **Context:** The profile, linked check and coaching actions had similar visual weight. On a narrow screen the profile appeared before the task a returning learner came to do.
+- **Options considered:** Add a guided wizard, add a separate coaching workspace, or orient the existing workspace around the next exercise.
+- **Choice:** Start with a one-click sample and a custom profile path. Put the active exercise and linked check first. Use a compact profile editor, an ordered roadmap, and separate failed-check facts and guidance.
+- **Why:** The learner can see what to practise, how to verify it, and where to get help in the same workspace. Keep the evidence and built-in hint visible while the model is running and after it stops.
+- **Research:** [NN/g’s 2026 UX outlook](https://www.nngroup.com/articles/state-of-ux-2026/), [Microsoft’s human–AI guidelines](https://www.microsoft.com/en-us/haxtoolkit/ai-guidelines/), and [USWDS guidance for sequential steps](https://designsystem.digital.gov/components/process-list/).
+- **Agent's role:** Researched current patterns, implemented the preview, and checked how the learner flow behaves on desktop and narrow layouts.
+- **Commits:** Locate with `git log --grep='Decision: D11'`.
+- **Verification:** All 16 Maven tests passed. Chromium covered one-click setup, two-tab conflict recovery, live Qwen, the offline fallback and a linked Kotlin pass that moved focus to the next exercise. At 390px and 320px the workspace had no horizontal overflow and both navigation links stayed usable.
