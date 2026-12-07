@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Skill Relay · Learning paths</title>
   <link href="/style.css" rel="stylesheet">
-  <script src="/scene.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -16,28 +15,18 @@
       <nav aria-label="Workspace">
         <a id="plan-link" href="#welcome-title">Warm-up</a>
         <a id="profile-link" href="#profile-title" hidden>Profile</a>
-        <button type="button" id="motion-toggle" class="motion-toggle" aria-label="Motion" aria-pressed="true" hidden>Motion</button>
       </nav>
     </div>
   </header>
   <main class="page-width">
-    <section id="welcome" class="welcome" aria-labelledby="welcome-title">
-      <div class="welcome-copy">
-        <div id="warmup">
-          <p class="lab-label"><span aria-hidden="true"></span>Kotlin warm-up</p>
-          <h1 id="welcome-title" tabindex="-1">Fix a tiny<br>Kotlin bug.</h1>
+    <section id="welcome" class="welcome" aria-label="Learning workspace">
+      <div id="warmup" class="bench">
+        <div class="bench-task">
+          <p class="lab-label">Kotlin warm-up <span id="round-count"></span></p>
+          <h1 id="welcome-title" tabindex="-1">Trace the bug.</h1>
           <div id="warmup-round" hidden>
-            <div class="round-heading">
-              <h2 id="round-title" tabindex="-1"></h2>
-              <span id="round-count"></span>
-            </div>
+            <h2 id="round-title" tabindex="-1"></h2>
             <p id="round-task" class="round-task"></p>
-            <div class="round-example" aria-label="Example">
-              <div><span>Input</span><code id="round-input"></code></div>
-              <span class="example-arrow" aria-hidden="true">→</span>
-              <div><span>Target output</span><code id="round-target"></code></div>
-              <div id="round-return" hidden><span>Returned</span><code id="round-actual"></code></div>
-            </div>
             <div id="round-options" class="round-options" role="group" aria-labelledby="round-title"></div>
           </div>
           <p id="warmup-status" class="feedback" role="status">Loading the Kotlin warm-up…</p>
@@ -45,26 +34,41 @@
           <div class="warmup-actions">
             <button type="button" id="warmup-hint" class="secondary" hidden>Ask local coach</button>
             <button type="button" id="next-round" hidden></button>
-            <button type="button" id="skip-warmup" class="text-button" hidden>Go to goals →</button>
+            <a class="trace-jump" id="trace-jump" href="#trace-title" hidden>Inspect trace ↓</a>
+            <button type="button" id="skip-warmup" class="text-button" hidden>Skip to learning goals →</button>
           </div>
         </div>
-        <section id="launch-plan" aria-labelledby="launch-title" hidden>
-          <p class="lab-label"><span aria-hidden="true"></span><span id="launch-label">Your learning path</span></p>
-          <h1 id="launch-title" tabindex="-1">What will you build?</h1>
-          <div id="goal-choices" class="goal-choices" role="group" aria-label="Choose a goal"></div>
-          <p id="launch-skills-label" class="round-task">Already use any of these? Tap to carry that skill into your plan.</p>
-          <div id="launch-skills" class="skill-pills" role="group" aria-labelledby="launch-skills-label"></div>
-          <div class="warmup-actions">
-            <button type="button" id="example" disabled>Start my plan</button>
-            <button type="button" id="back-to-warmup" class="text-button">Back to warm-up</button>
+        <section class="trace" aria-labelledby="trace-title">
+          <div class="trace-head">
+            <h2 id="trace-title" tabindex="-1">Execution trace</h2>
+            <p class="trace-state" id="trace-status" role="status">Ready</p>
           </div>
-          <p id="launch-status" class="feedback" role="status"></p>
+          <div id="trace-cases" class="trace-cases" role="group" aria-label="Inspect a test case" hidden></div>
+          <div class="trace-flow">
+            <div class="trace-terminal"><span>Input</span><code id="round-input"></code></div>
+            <ol id="trace-events" class="trace-events" aria-label="Execution steps"></ol>
+            <p id="trace-empty" class="trace-empty">Run an expression to follow the value through Kotlin.</p>
+            <div class="trace-terminal trace-target"><span>Expected</span><code id="round-target"></code></div>
+          </div>
+          <div id="trace-inspector" class="trace-inspector" aria-live="polite" hidden></div>
+          <div id="trace-previous" class="trace-previous" hidden></div>
+          <a class="trace-jump" href="#round-title">Back to snippets ↑</a>
         </section>
       </div>
-      <div class="launch-art" aria-hidden="true">
-        <canvas id="launch-canvas"></canvas>
-        <div class="lab-state"><span></span><strong id="lab-state">Awaiting check</strong></div>
-      </div>
+      <section id="launch-plan" class="launch-plan" aria-labelledby="launch-title" hidden>
+        <p id="launch-label" class="lab-label">Your learning path</p>
+        <h1 id="launch-title" tabindex="-1">What will you build?</h1>
+        <p id="launch-handoff" class="round-task" hidden>Take the Kotlin API route to implement the function yourself and run the full eight-case check.</p>
+        <div id="goal-choices" class="goal-choices" role="group" aria-label="Choose a goal"></div>
+        <p id="launch-skills-label" class="round-task">Already use any of these? Carry that skill into your plan.</p>
+        <div id="launch-skills" class="skill-pills" role="group" aria-labelledby="launch-skills-label"></div>
+        <p id="transfer-preview" class="transfer-preview" hidden></p>
+        <div class="warmup-actions">
+          <button type="button" id="example" disabled>Start my plan</button>
+          <button type="button" id="back-to-warmup" class="text-button">Back to warm-up</button>
+        </div>
+        <p id="launch-status" class="feedback" role="status"></p>
+      </section>
     </section>
     <div class="layout" id="workspace" hidden>
       <section class="plan-panel" id="plan-view" aria-labelledby="plan-title" hidden>
@@ -105,12 +109,8 @@
       <aside class="sidebar" aria-label="Profile and plan details">
         <section id="skill-route" class="panel route-panel" aria-labelledby="route-title" hidden>
           <h2 id="route-title">Skill route</h2>
-          <div class="route-art"><canvas id="route-canvas" aria-hidden="true"></canvas></div>
-          <div class="route-controls">
-            <button type="button" class="route-arrow" id="route-prev" aria-label="Previous skill">←</button>
-            <p id="route-summary" aria-live="polite"></p>
-            <button type="button" class="route-arrow" id="route-next" aria-label="Next skill">→</button>
-          </div>
+          <div class="route-points" id="route-points" role="group" aria-label="Inspect a planned skill"></div>
+          <p id="route-summary" aria-live="polite"></p>
         </section>
         <section class="panel profile-panel" aria-labelledby="profile-title">
           <h2 id="profile-title" tabindex="-1">Learning profile</h2>

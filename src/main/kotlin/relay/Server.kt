@@ -253,7 +253,6 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                 }
             } else if (method == "GET") {
                 val assets = mapOf("/" to ("index.html" to "text/html"), "/app.js" to ("app.js" to "text/javascript"),
-                    "/scene.js" to ("scene.js" to "text/javascript"),
                     "/style.css" to ("style.css" to "text/css"))
                 val asset = assets[path]
                 if (asset == null) error(404, "Not found") else {

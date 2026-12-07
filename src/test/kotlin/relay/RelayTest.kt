@@ -151,7 +151,6 @@ class RelayTest {
             assertTrue(res("/api/catalog").getAsJsonArray("skills").size() > 70)
             assertEquals(400, req("/api/profile", mapOf("goal" to "kotlin-api", "minutes" to 20)).statusCode())
             assertEquals(400, req("/api/profile", profile.copy(minutes = 2)).statusCode())
-            assertEquals(200, req("/scene.js").statusCode())
             val empty = res("/api/state")
             val normalization = mapOf("round" to "normalize", "option" to "discard")
             val failedWarmup = res("/api/warmup", normalization)
@@ -159,6 +158,10 @@ class RelayTest {
             val failure = failedWarmup.getAsJsonArray("checks").first().asJsonObject
             assertFalse(failure.get("passed").asBoolean)
             assertEquals("\"ADA@Example.com\"", failure.get("actual").asString)
+            val events = failure.getAsJsonArray("events").map { it.asJsonObject }
+            assertEquals(listOf("trim()", "lowercase()", "also keeps its receiver"), events.map { it.get("label").asString })
+            assertEquals("\"ada@example.com\"", events[1].get("value").asString)
+            assertEquals(failure.get("actual"), events.last().get("value"))
             assertEquals("local", res("/api/warmup", normalization + ("useModel" to true))
                 .getAsJsonObject("advice").get("source").asString)
             val separator = mapOf("round" to "separator", "option" to "contains")

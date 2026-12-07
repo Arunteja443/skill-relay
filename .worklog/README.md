@@ -135,3 +135,14 @@ Adapted from the official starter template. All entries are about the build, not
 - **Agent's role:** Implemented the warm-up, goal handoff and plan visualization. Tested the real coach, stopped-model fallback and linked Kotlin exercise in the browser.
 - **Commits:** Locate with `git log --grep='Decision: D12'`.
 - **Verification:** The HTTP regression covers wrong expressions, correct expressions, invalid choices, fallback and an unchanged state snapshot. Chromium ran both rounds, compared distinct Qwen hints, checked the stopped-model fallback and verified that the linked pass moved the plan and route to PostgreSQL. The 390px and 320px layouts had no horizontal overflow. Pausing motion held the canvas frame, and a reduced-motion context started paused.
+
+### D13. Show where the code changes its answer
+
+- **When / area:** Post-release local preview / interactive Kotlin debugger.
+- **Context:** A first-time browser walkthrough found the orbit occupied prominent space while the useful coaching text was partly below the fold. The warm-up worked but felt like a standard quiz.
+- **Options considered:** Recolor the existing scene, keep a compact static output panel, or give learners an execution trace they can inspect.
+- **Choice:** Evaluate the supplied Kotlin expressions with instrumented operations. Put the value trace beside the learner’s choices, animate each stage on a new run, and let the learner inspect each stage and fixture. Compare the previous return with the new one when it changes. Use warm paper, dark ink and cobalt, with semantic colors for test outcomes.
+- **Why:** Learners can see the exact error: Kotlin computed a lowercase value, then returned the earlier receiver. Carry the same concept into the route by showing the TypeScript safe-call connection when selected and introducing the eight-fixture implementation exercise at the handoff.
+- **Agent's role:** Independently exercised the baseline, then implemented and checked the debugger and handoff.
+- **Commits:** Locate with `git log --grep='Decision: D13'`.
+- **Verification:** The Kotlin suite checks the exact trace order and return value for the discarded-string case. Chromium checks inspection, previous returns, both live Qwen hints, offline help, the real linked Kotlin pass and reduced motion.

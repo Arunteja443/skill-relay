@@ -5,39 +5,26 @@ const levelNames = {1: "Introduced", 2: "Working", 3: "Advanced"};
 const scopeDrafts = new Map();
 let catalog, saved, known = new Map(), touched = false;
 let ready = false, mutating = false, coachRequest, practiceWatch;
-const launchOrbit = new RelayOrbit($("launch-canvas"), {hero: true});
-const routeOrbit = new RelayOrbit($("route-canvas"), {select: showRoutePoint});
-let routeIndex = 0;
-const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
-
-function setMotion(enabled) {
-  document.documentElement.dataset.motion = enabled ? "on" : "off";
-  $("motion-toggle").setAttribute("aria-pressed", String(enabled));
-  launchOrbit.setMotion(enabled);
-  routeOrbit.setMotion(enabled);
-}
-
-$("motion-toggle").hidden = !launchOrbit.context && !routeOrbit.context;
-$("motion-toggle").addEventListener("click", () => setMotion(document.documentElement.dataset.motion !== "on"));
-motionPreference.addEventListener("change", event => setMotion(!event.matches));
-setMotion(!motionPreference.matches);
-
 function showRoutePoint(index) {
   const plan = saved?.plan;
   const step = plan?.steps[index];
   if (!step) return;
-  routeIndex = index;
-  const status = step.done ? "Completed" : step.id === plan.next?.id ? "Up next" : "Later";
-  $("route-summary").replaceChildren(element("strong", step.name), element("span", status));
-  $("route-prev").disabled = index === 0;
-  $("route-next").disabled = index === plan.steps.length - 1;
-  routeOrbit.setPath(plan.steps.map(item => ({
-    tone: item.blockedBy ? "blocked" : item.done ? "done" : item.id === plan.next?.id ? "active" : "upcoming"
-  })), index);
+  const status = step.done ? "Completed" : step.id === plan.next?.id ? "Up next" : step.blockedBy ? "Blocked" : "Later";
+  $("route-summary").replaceChildren(element("strong", step.name), element("span", status + " · " + step.minutes + " min"));
+  if (step.blockedBy) $("route-summary").append(element("span", "Finish " + step.blockedBy + " first."));
+  [...$("route-points").children].forEach((button, point) => button.setAttribute("aria-pressed", String(point === index)));
 }
 
-$("route-prev").addEventListener("click", () => showRoutePoint(routeIndex - 1));
-$("route-next").addEventListener("click", () => showRoutePoint(routeIndex + 1));
+function renderRoute(plan) {
+  $("route-points").replaceChildren(...plan.steps.map((step, index) => {
+    const button = element("button", step.name, "secondary");
+    button.type = "button";
+    button.addEventListener("click", () => showRoutePoint(index));
+    return button;
+  }));
+  const nextIndex = plan.steps.findIndex(step => step.id === plan.next?.id);
+  showRoutePoint(nextIndex >= 0 ? nextIndex : plan.steps.length - 1);
+}
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -536,8 +523,7 @@ function render(snapshot) {
       return item;
     }));
     renderRoadmap(plan);
-    const nextIndex = plan.steps.findIndex(step => step.id === plan.next?.id);
-    showRoutePoint(nextIndex >= 0 ? nextIndex : plan.steps.length - 1);
+    renderRoute(plan);
   } else {
     $("plan-title").textContent = "Build on what you know.";
     $("plan-meta").textContent = "Choose a goal, get credit for skills you bring, and practise the next skill on your path.";
@@ -718,7 +704,7 @@ $("failed-check-form").addEventListener("submit", async event => {
   }
 });
 
-let roundIndex = 0, optionId, warmupResult, warmupRequest;
+let roundIndex = 0, optionId, warmupResult, warmupRequest, previousRun;
 let launchGoal = "kotlin-api";
 const launchSkills = new Set();
 
@@ -728,13 +714,80 @@ function updateLaunchLinks(hasPlan) {
   if (!hasPlan) $("plan-link").textContent = $("warmup").hidden ? "Choose a goal" : "Warm-up";
 }
 
-function setLabState(tone, label) {
-  $("lab-state").textContent = label;
-  $("welcome").dataset.activity = tone;
-  launchOrbit.setPath([
-    {tone: "upcoming"}, {tone: roundIndex > 0 ? "done" : "upcoming"}, {tone},
-    {tone: "upcoming"}, {tone: "upcoming"}
-  ], 2);
+function setTraceStatus(label, tone = "") {
+  $("trace-status").textContent = label;
+  $("trace-status").dataset.tone = tone;
+}
+
+function inspectTraceStep(step, before, button) {
+  for (const item of $("trace-events").children) {
+    const current = item.firstElementChild;
+    current.setAttribute("aria-pressed", String(current === button));
+  }
+  const label = before === step.value ? "Value carried forward" : "Value at " + step.label;
+  const content = [element("span", label)];
+  if (before !== step.value) content.push(element("code", before, "trace-before"), element("span", "→"));
+  content.push(element("code", step.value));
+  $("trace-inspector").replaceChildren(...content);
+}
+
+function showTraceCase(index, animate = false) {
+  const check = warmupResult.checks[index];
+  setTraceStatus(check.passed ? "Case passed" : "Value mismatch", check.passed ? "pass" : "fail");
+  $("round-input").textContent = check.input;
+  $("round-target").textContent = check.expected;
+  $("trace-empty").hidden = true;
+  $("trace-inspector").hidden = false;
+
+  [...$("trace-cases").children].forEach((button, current) => button.setAttribute("aria-pressed", String(current === index)));
+  const steps = [...check.events, {label: "Returned", value: check.actual}];
+  const valueBefore = current => steps[current - 1]?.value ?? check.input;
+  const items = steps.map((step, current) => {
+    const item = element("li");
+    const button = element("button", null, "trace-node");
+    button.type = "button";
+    if (current === steps.length - 1) button.dataset.tone = check.passed ? "pass" : "fail";
+    button.append(element("span", step.label), element("code", step.value));
+    button.addEventListener("click", () => inspectTraceStep(step, valueBefore(current), button));
+    item.append(button);
+    return item;
+  });
+  const list = $("trace-events");
+  list.classList.toggle("trace-animate", animate);
+  list.replaceChildren(...items);
+  inspectTraceStep(steps.at(-1), valueBefore(steps.length - 1), items.at(-1).firstElementChild);
+
+  const previous = previousRun?.checks[index];
+  $("trace-previous").hidden = !previous || previous.actual === check.actual;
+  if (!$("trace-previous").hidden) {
+    $("trace-previous").replaceChildren(element("span", "Previous return"), element("code", previous.actual),
+      element("span", "→"), element("code", check.actual));
+  }
+}
+
+function renderTrace() {
+  $("trace-jump").hidden = !warmupResult;
+  if (!warmupResult) {
+    const {example} = catalog.warmup[roundIndex];
+    $("round-input").textContent = example.input;
+    $("round-target").textContent = example.expected;
+    $("trace-events").replaceChildren();
+    $("trace-cases").hidden = true;
+    $("trace-empty").hidden = false;
+    $("trace-inspector").hidden = true;
+    $("trace-previous").hidden = true;
+    return;
+  }
+  $("trace-cases").replaceChildren(...warmupResult.checks.map((check, index) => {
+    const button = element("button", (check.passed ? "✓ " : "× ") + check.label, "trace-case");
+    button.type = "button";
+    button.dataset.tone = check.passed ? "pass" : "fail";
+    button.addEventListener("click", () => showTraceCase(index));
+    return button;
+  }));
+  $("trace-cases").hidden = false;
+  const failure = warmupResult.checks.findIndex(check => !check.passed);
+  showTraceCase(Math.max(0, failure), true);
 }
 
 function cancelWarmupRequest() {
@@ -748,16 +801,14 @@ function drawWarmupResult() {
   const advice = warmupResult?.advice;
   $("warmup-hint").hidden = !advice || !catalog.failedCheckModel;
   $("warmup-hint").setAttribute("aria-disabled", String(!!warmupRequest || !!advice?.probe));
+  $("warmup-hint").textContent = advice?.probe ? "Coach hint shown" : "Ask local coach";
   $("next-round").hidden = !passed;
   const final = roundIndex === catalog.warmup.length - 1;
   $("next-round").textContent = final ? "Choose what to build ↗" : "Try the edge case →";
-  $("round-return").hidden = !warmupResult;
   if (!warmupResult) {
     $("warmup-result").replaceChildren();
     return;
   }
-  $("round-actual").textContent = warmupResult.checks[0].actual;
-  $("round-return").className = warmupResult.checks[0].passed ? "returned-pass" : "returned-fail";
   const panel = element("div", null, passed ? "warmup-feedback passed" : "warmup-feedback failed");
   const count = warmupResult.checks.filter(check => check.passed).length;
   panel.append(element("strong", (passed ? "✓ " : "") + count + "/" + warmupResult.checks.length + " checks passed"));
@@ -785,11 +836,10 @@ function showRound(moveFocus = false) {
   const round = catalog.warmup[roundIndex];
   optionId = undefined;
   warmupResult = undefined;
+  previousRun = undefined;
   $("round-title").textContent = round.title;
   $("round-count").textContent = (roundIndex + 1) + " / " + catalog.warmup.length;
   $("round-task").textContent = round.task;
-  $("round-input").textContent = round.example.input;
-  $("round-target").textContent = round.example.expected;
   $("round-options").replaceChildren(...round.options.map(option => {
     const button = element("button", null, "code-option");
     button.type = "button";
@@ -801,10 +851,12 @@ function showRound(moveFocus = false) {
       if (optionId === option.id && (warmupRequest || warmupResult)) return;
       cancelWarmupRequest();
       optionId = option.id;
+      if (warmupResult) previousRun = warmupResult;
       warmupResult = undefined;
       for (const choice of $("round-options").children) choice.setAttribute("aria-pressed", String(choice === button));
       drawWarmupResult();
-      setLabState("active", "Running checks");
+      renderTrace();
+      setTraceStatus("Running checks");
       void runWarmup(false);
     });
     return button;
@@ -813,7 +865,8 @@ function showRound(moveFocus = false) {
   $("skip-warmup").hidden = false;
   feedback("warmup-status", "");
   drawWarmupResult();
-  setLabState("active", "Awaiting check");
+  renderTrace();
+  setTraceStatus("Ready");
   if (moveFocus) $("round-title").focus();
 }
 
@@ -829,11 +882,11 @@ async function runWarmup(useModel) {
     if (warmupRequest !== request) return;
     warmupResult = result;
     feedback("warmup-status", "");
-    setLabState(result.advice ? "blocked" : "done", result.advice ? "Edge case found" : "Checks passed");
+    if (!useModel) renderTrace();
   } catch (error) {
     if (warmupRequest === request) {
       feedback("warmup-status", error.message + " Try again.", true);
-      if (!useModel) setLabState("active", "Check interrupted");
+      if (!useModel) setTraceStatus("Check interrupted", "fail");
     }
   } finally {
     if (warmupRequest === request) {
@@ -848,9 +901,17 @@ function showLaunch(passed) {
   $("warmup").hidden = true;
   $("launch-plan").hidden = false;
   $("launch-label").textContent = passed ? "Kotlin warm-up cleared" : "Your learning path";
-  setLabState(passed ? "done" : "active", "Choose your route");
+  $("launch-handoff").hidden = !passed;
   updateLaunchLinks(false);
   $("launch-title").focus();
+}
+
+function updateTransferPreview() {
+  const credited = [...launchSkills].map(skillName);
+  const transfer = launchGoal === "kotlin-api" && credited.includes("TypeScript");
+  const note = $("transfer-preview");
+  note.hidden = !transfer;
+  note.replaceChildren("You already know ", element("code", "?."), " in TypeScript. You’ll use the same idea for nullable inputs in Kotlin.");
 }
 
 function fillLaunchChoices() {
@@ -867,6 +928,7 @@ function fillLaunchChoices() {
     if (descriptions[goal.id]) button.append(element("span", descriptions[goal.id]));
     button.addEventListener("click", () => {
       launchGoal = goal.id;
+      updateTransferPreview();
       for (const choice of $("goal-choices").children) choice.setAttribute("aria-pressed", String(choice === button));
     });
     return button;
@@ -880,6 +942,7 @@ function fillLaunchChoices() {
       if (launchSkills.has(skill.id)) launchSkills.delete(skill.id);
       else launchSkills.add(skill.id);
       button.setAttribute("aria-pressed", String(launchSkills.has(skill.id)));
+      updateTransferPreview();
     });
     return button;
   }));
@@ -901,9 +964,7 @@ $("back-to-warmup").addEventListener("click", () => {
   updateLaunchLinks(false);
   feedback("warmup-status", "");
   drawWarmupResult();
-  const tone = warmupResult ? warmupResult.advice ? "blocked" : "done" : "active";
-  const labels = {active: "Awaiting check", blocked: "Edge case found", done: "Checks passed"};
-  setLabState(tone, labels[tone]);
+
   $("round-title").focus();
 });
 
