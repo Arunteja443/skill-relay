@@ -146,3 +146,10 @@ Adapted from the official starter template. All entries are about the build, not
 - **Agent's role:** Independently exercised the baseline, then implemented and checked the debugger and handoff.
 - **Commits:** Locate with `git log --grep='Decision: D13'`.
 - **Verification:** The Kotlin suite checks the exact trace order and return value for the discarded-string case. Chromium checks inspection, previous returns, both live Qwen hints, offline help, the real linked Kotlin pass and reduced motion.
+
+### D14. Let learners catch the sorter making a mistake
+
+- First-time learners work a three-envelope shift against Dot, stamp their own decisions and see the verdicts from the existing Kotlin fixtures. The last envelope exposes a concrete separator bug. Following it opens that exact failure in the debugger. Returning profiles can replay from their workspace.
+- Scores belong to the shift. Only the linked practice check can award Kotlin progress.
+- Dot was created with built-in ImageGen and exported as web/dot.jpg. Prompt: “A handmade stop-motion miniature of a smug little blue postal robot with a crooked peaked postal cap, two expressive mechanical eyes and an enormous vermilion rubber stamp, inspecting an airmail envelope at its tiny sorting desk. Front three-quarter product photograph, warm cream seamless paper background, square composition, tactile painted metal, paper fibers and scuffed edges, dry British visual humor. No text, letters, logos or human characters.”
+- The HTTP regression covers both entry points and the Kotlin verdicts used in the shift.

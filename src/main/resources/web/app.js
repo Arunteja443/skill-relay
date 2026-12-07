@@ -804,7 +804,7 @@ function drawWarmupResult() {
   $("warmup-hint").textContent = advice?.probe ? "Coach hint shown" : "Ask local coach";
   $("next-round").hidden = !passed;
   const final = roundIndex === catalog.warmup.length - 1;
-  $("next-round").textContent = final ? "Choose what to build ↗" : "Try the edge case →";
+  $("next-round").textContent = final ? (saved?.plan ? "Return to my plan" : "Choose what to build ↗") : "Try the edge case →";
   if (!warmupResult) {
     $("warmup-result").replaceChildren();
     return;
@@ -897,6 +897,7 @@ async function runWarmup(useModel) {
 }
 
 function showLaunch(passed) {
+  if (saved?.plan) { location.assign("/workspace"); return; }
   cancelWarmupRequest();
   $("warmup").hidden = true;
   $("launch-plan").hidden = false;
@@ -982,11 +983,25 @@ $("back-to-warmup").addEventListener("click", () => {
     fillProfile(initial.profile);
     $("profile-editor").open = !initial.profile;
     ready = true;
-    if (!initial.profile) {
-      fillLaunchChoices();
-      showRound();
-    }
+    const repair = new URLSearchParams(location.search).get("repair") === "mailroom";
     render(initial);
+    if (!initial.profile || repair) {
+      fillLaunchChoices();
+      if (repair) roundIndex = catalog.warmup.findIndex(round => round.id === "separator");
+      showRound();
+      if (repair) {
+        $("workspace").hidden = true;
+        $("welcome").hidden = false;
+        $("welcome-title").textContent = "Repair Dot’s sorter.";
+        if (initial.profile) {
+          $("profile-link").hidden = true;
+          $("skip-warmup").textContent = "Return to my plan";
+          updateLaunchLinks(false);
+        }
+        const broken = catalog.warmup[roundIndex].options.findIndex(option => option.id === "contains");
+        $("round-options").children[broken].click();
+      }
+    }
     feedback("profile-status", "");
   } catch (error) {
     feedback("warmup-status", "Could not load Skill Relay. Reload to retry. " + error.message, true);

@@ -252,12 +252,14 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                     else -> error(404, "Not found")
                 }
             } else if (method == "GET") {
-                val assets = mapOf("/" to ("index.html" to "text/html"), "/app.js" to ("app.js" to "text/javascript"),
+                val assets = mapOf("/" to ("mailroom.html" to "text/html"), "/workspace" to ("index.html" to "text/html"),
+                    "/mailroom.css" to ("mailroom.css" to "text/css"), "/mailroom.js" to ("mailroom.js" to "text/javascript"),
+                    "/dot.jpg" to ("dot.jpg" to "image/jpeg"), "/app.js" to ("app.js" to "text/javascript"),
                     "/style.css" to ("style.css" to "text/css"))
                 val asset = assets[path]
                 if (asset == null) error(404, "Not found") else {
                     val bytes = object {}.javaClass.getResourceAsStream("/web/${asset.first}")!!.use { it.readAllBytes() }
-                    reply(200, bytes, "${asset.second}; charset=UTF-8")
+                    reply(200, bytes, if (asset.second.startsWith("text/")) "${asset.second}; charset=UTF-8" else asset.second)
                 }
             } else error(405, "Method not allowed")
         } catch (e: ProgressConflict) { error(409, e.message ?: "The saved plan changed")

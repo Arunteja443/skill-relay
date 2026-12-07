@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Night Mail · Skill Relay</title><link rel="stylesheet" href="/mailroom.css"><script src="/mailroom.js" defer></script></head>
+<body><header><a href="/">Skill Relay</a><a href="/workspace">Learning workspace ↗</a></header>
+<main>
+<section class="intro" aria-labelledby="title"><div><p class="eyebrow">Kotlin mailroom · Night shift</p><h1 id="title">Night Mail<span>.</span></h1>
+<p class="lede">Three envelopes. One overconfident mailbot. Can you sort the mail better than Dot?</p></div>
+<figure><img src="/dot.jpg" alt="Dot, a blue postal robot holding a comically oversized rubber stamp."><figcaption id="quip">“Management says I have excellent delivery rates.”</figcaption></figure></section>
+<section class="counter" aria-label="Sorting desk">
+<div class="bar"><span>Sorting desk</span><span id="tally">Opening the mailbag…</span></div>
+<div id="letter" class="letter" hidden><div class="postage" aria-hidden="true">AIR MAIL ✈</div><p class="to">Deliver to</p><code id="address"></code><span id="mark" class="mark" hidden></span></div>
+<p id="rule">After trimming spaces and lowercasing, a deliverable address in this shift needs exactly one @ between its two parts.</p>
+<div id="actions" hidden><button id="reject" type="button">Return to sender</button><button id="accept" type="button">Deliver →</button></div>
+<div role="status" id="result"></div><div class="follow"><button id="next" hidden></button><a id="repair" href="/workspace?repair=mailroom" hidden>Repair Dot’s sorter →</a><button id="retry" hidden>Try again</button></div>
+</section></main></body></html>

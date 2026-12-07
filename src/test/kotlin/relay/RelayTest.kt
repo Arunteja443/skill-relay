@@ -146,7 +146,10 @@ class RelayTest {
             addProperty("expectedRevision", revision)
         }
         try {
-            assertTrue(req("/").body().contains("Skill Relay"))
+            assertTrue(req("/").body().contains("Night Mail"))
+            assertTrue(req("/workspace").body().contains("Trace the bug"))
+            assertEquals(200, req("/mailroom.js").statusCode())
+            assertEquals(200, req("/mailroom.css").statusCode())
             assertTrue(req("/app.js").body().contains("api/"))
             assertTrue(res("/api/catalog").getAsJsonArray("skills").size() > 70)
             assertEquals(400, req("/api/profile", mapOf("goal" to "kotlin-api", "minutes" to 20)).statusCode())
@@ -166,6 +169,12 @@ class RelayTest {
                 .getAsJsonObject("advice").get("source").asString)
             val separator = mapOf("round" to "separator", "option" to "contains")
             val rejected = res("/api/warmup", separator)
+            val mail = rejected.getAsJsonArray("checks").map { it.asJsonObject }.associateBy { it.get("label").asString }
+            assertTrue(mail.getValue("Spaces and capitals").get("passed").asBoolean)
+            assertTrue(mail.getValue("No separator").get("passed").asBoolean)
+            val extra = mail.getValue("Two separators")
+            assertEquals("null", extra.get("expected").asString)
+            assertNotEquals("null", extra.get("actual").asString)
             assertEquals("null", rejected.getAsJsonObject("advice").get("expected").asString)
             assertEquals(400, req("/api/warmup", separator + ("option" to "unrecognized")).statusCode())
             assertEquals(400, req("/api/warmup", normalization + ("useModel" to "true")).statusCode())
