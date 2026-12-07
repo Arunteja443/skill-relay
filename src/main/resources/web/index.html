@@ -5,36 +5,75 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Skill Relay · Learning paths</title>
   <link href="/style.css" rel="stylesheet">
+  <script src="/scene.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#plan-title">Skip to learning plan</a>
+  <a class="skip-link" id="skip-content" href="#welcome-title">Skip to learning workspace</a>
   <header class="masthead">
     <div class="page-width masthead-inner">
-      <a class="brand" href="#plan-title"><span class="brand-mark" aria-hidden="true"></span>Skill Relay</a>
+      <a class="brand" id="workspace-home" href="#welcome-title"><span class="brand-mark" aria-hidden="true"></span>Skill Relay</a>
       <nav aria-label="Workspace">
-        <a href="#plan-title">Learning plan</a>
-        <a href="#profile-title">Profile</a>
+        <a id="plan-link" href="#welcome-title">Warm-up</a>
+        <a id="profile-link" href="#profile-title" hidden>Profile</a>
+        <button type="button" id="motion-toggle" class="motion-toggle" aria-label="Motion" aria-pressed="true" hidden>Motion</button>
       </nav>
     </div>
   </header>
   <main class="page-width">
-    <div class="layout" id="workspace">
-      <section class="plan-panel" aria-labelledby="plan-title">
+    <section id="welcome" class="welcome" aria-labelledby="welcome-title">
+      <div class="welcome-copy">
+        <div id="warmup">
+          <p class="lab-label"><span aria-hidden="true"></span>Kotlin warm-up</p>
+          <h1 id="welcome-title" tabindex="-1">Fix a tiny<br>Kotlin bug.</h1>
+          <div id="warmup-round" hidden>
+            <div class="round-heading">
+              <h2 id="round-title" tabindex="-1"></h2>
+              <span id="round-count"></span>
+            </div>
+            <p id="round-task" class="round-task"></p>
+            <div class="round-example" aria-label="Example">
+              <div><span>Input</span><code id="round-input"></code></div>
+              <span class="example-arrow" aria-hidden="true">→</span>
+              <div><span>Target output</span><code id="round-target"></code></div>
+              <div id="round-return" hidden><span>Returned</span><code id="round-actual"></code></div>
+            </div>
+            <div id="round-options" class="round-options" role="group" aria-labelledby="round-title"></div>
+          </div>
+          <p id="warmup-status" class="feedback" role="status">Loading the Kotlin warm-up…</p>
+          <div id="warmup-result" aria-live="polite"></div>
+          <div class="warmup-actions">
+            <button type="button" id="warmup-hint" class="secondary" hidden>Ask local coach</button>
+            <button type="button" id="next-round" hidden></button>
+            <button type="button" id="skip-warmup" class="text-button" hidden>Go to goals →</button>
+          </div>
+        </div>
+        <section id="launch-plan" aria-labelledby="launch-title" hidden>
+          <p class="lab-label"><span aria-hidden="true"></span><span id="launch-label">Your learning path</span></p>
+          <h1 id="launch-title" tabindex="-1">What will you build?</h1>
+          <div id="goal-choices" class="goal-choices" role="group" aria-label="Choose a goal"></div>
+          <p id="launch-skills-label" class="round-task">Already use any of these? Tap to carry that skill into your plan.</p>
+          <div id="launch-skills" class="skill-pills" role="group" aria-labelledby="launch-skills-label"></div>
+          <div class="warmup-actions">
+            <button type="button" id="example" disabled>Start my plan</button>
+            <button type="button" id="back-to-warmup" class="text-button">Back to warm-up</button>
+          </div>
+          <p id="launch-status" class="feedback" role="status"></p>
+        </section>
+      </div>
+      <div class="launch-art" aria-hidden="true">
+        <canvas id="launch-canvas"></canvas>
+        <div class="lab-state"><span></span><strong id="lab-state">Awaiting check</strong></div>
+      </div>
+    </section>
+    <div class="layout" id="workspace" hidden>
+      <section class="plan-panel" id="plan-view" aria-labelledby="plan-title" hidden>
         <div class="plan-header">
           <h1 id="plan-title" tabindex="-1">Build on what you know.</h1>
           <p id="plan-meta" class="plan-meta">Choose a goal, get credit for skills you bring, and practise the next skill on your path.</p>
           <progress id="plan-progress" aria-label="Completed steps in this plan" hidden></progress>
           <p id="plan-status" class="feedback" role="status"></p>
         </div>
-        <section id="welcome" class="welcome" aria-labelledby="welcome-title">
-          <h2 id="welcome-title">Find your first exercise</h2>
-          <p>Start with a sample Kotlin REST API plan or build a plan from your own skills.</p>
-          <div class="welcome-actions">
-            <button type="button" id="example" disabled>Try a sample plan</button>
-            <a class="action-link" href="#profile-title">Set up my profile</a>
-          </div>
-        </section>
         <div id="plan-content" hidden>
           <article id="next" class="featured" aria-labelledby="next-title"></article>
           <details id="failed-check-panel" class="coach-panel" hidden>
@@ -64,6 +103,15 @@
         </div>
       </section>
       <aside class="sidebar" aria-label="Profile and plan details">
+        <section id="skill-route" class="panel route-panel" aria-labelledby="route-title" hidden>
+          <h2 id="route-title">Skill route</h2>
+          <div class="route-art"><canvas id="route-canvas" aria-hidden="true"></canvas></div>
+          <div class="route-controls">
+            <button type="button" class="route-arrow" id="route-prev" aria-label="Previous skill">←</button>
+            <p id="route-summary" aria-live="polite"></p>
+            <button type="button" class="route-arrow" id="route-next" aria-label="Next skill">→</button>
+          </div>
+        </section>
         <section class="panel profile-panel" aria-labelledby="profile-title">
           <h2 id="profile-title" tabindex="-1">Learning profile</h2>
           <p class="profile-overview muted" id="profile-overview" hidden></p>

@@ -123,3 +123,15 @@ Adapted from the official starter template. All entries are about the build, not
 - **Agent's role:** Researched current patterns, implemented the preview, and checked how the learner flow behaves on desktop and narrow layouts.
 - **Commits:** Locate with `git log --grep='Decision: D11'`.
 - **Verification:** All 16 Maven tests passed. Chromium covered one-click setup, two-tab conflict recovery, live Qwen, the offline fallback and a linked Kotlin pass that moved focus to the next exercise. At 390px and 320px the workspace had no horizontal overflow and both navigation links stayed usable.
+
+### D12. Open with a playable Kotlin bug
+
+- **When / area:** Post-release local preview / first session.
+- **Context:** The sample and profile still asked learners to set up a plan before trying the product.
+- **Options considered:** Add an animated introduction, replace the profile form with a wizard, or let the first action run a Kotlin check.
+- **Choice:** Run two short code-selection rounds against the existing email fixtures. Show the actual return value, a built-in explanation and optional local coaching. Offer goal and skill choices after the warm-up, with a direct path to goals for learners who want it.
+- **Why:** Learners can see how Skill Relay responds to their decisions in the first session. The warm-up uses predefined expressions and never records practice credit. The 20-minute linked exercise still owns Kotlin completion. The 3D scene mirrors check and plan state, can be paused and respects reduced-motion preferences.
+- **Research:** [Brilliant’s approach to interactive learning](https://brilliant.org/faq/), [code-selection scaffolding research](https://arxiv.org/abs/2311.18115), and [W3C guidance on pausing motion](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
+- **Agent's role:** Implemented the warm-up, goal handoff and plan visualization. Tested the real coach, stopped-model fallback and linked Kotlin exercise in the browser.
+- **Commits:** Locate with `git log --grep='Decision: D12'`.
+- **Verification:** The HTTP regression covers wrong expressions, correct expressions, invalid choices, fallback and an unchanged state snapshot. Chromium ran both rounds, compared distinct Qwen hints, checked the stopped-model fallback and verified that the linked pass moved the plan and route to PostgreSQL. The 390px and 320px layouts had no horizontal overflow. Pausing motion held the canvas frame, and a reduced-motion context started paused.

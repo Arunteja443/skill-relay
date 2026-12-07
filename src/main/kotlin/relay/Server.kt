@@ -131,7 +131,23 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                 error(403, "Use the local app address")
             } else if (path == "/api/catalog" && method == "GET") {
                 json(200, mapOf("skills" to planner.skills, "goals" to planner.goals,
-                    "failedCheckModel" to (coach is LocalModelCoach)))
+                    "failedCheckModel" to (coach is LocalModelCoach), "warmup" to warmupRounds))
+            } else if (path == "/api/warmup" && method == "POST") {
+                val input = JsonParser.parseString(readBody()).asJsonObject
+                fun choice(name: String) = requireNotNull(input.getAsJsonPrimitive(name)?.takeIf { it.isString }) {
+                    "Choose a warm-up round and expression."
+                }.asString
+                val useModel = input.get("useModel")?.let {
+                    require(it.isJsonPrimitive && it.asJsonPrimitive.isBoolean) { "Choose whether to use the model." }
+                    it.asBoolean
+                } ?: false
+                val result = checkWarmup(choice("round"), choice("option")) { failure, approach ->
+                    if (!useModel) failure.advice()
+                    else coachWhenReady({ failure.advice("The coach is busy. Here is the built-in hint.") }) {
+                        coach.diagnose(failure, approach)
+                    }
+                }
+                json(200, result)
             } else if (path == "/api/practice/pass" && method == "POST") {
                 val input = JsonParser.parseString(readBody()).asJsonObject
                 val token = requireNotNull(input.getAsJsonPrimitive("ticket")?.takeIf { it.isString }?.asString) {
@@ -237,6 +253,7 @@ fun makeServer(address: InetSocketAddress, planner: Planner, store: FileStates, 
                 }
             } else if (method == "GET") {
                 val assets = mapOf("/" to ("index.html" to "text/html"), "/app.js" to ("app.js" to "text/javascript"),
+                    "/scene.js" to ("scene.js" to "text/javascript"),
                     "/style.css" to ("style.css" to "text/css"))
                 val asset = assets[path]
                 if (asset == null) error(404, "Not found") else {
