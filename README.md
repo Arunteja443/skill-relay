@@ -13,7 +13,7 @@ Install JDK 17 or newer. The wrapper downloads and verifies Maven 3.9.11 on firs
 ./mvnw compile exec:java
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Choose **Try a sample plan** to see how TypeScript and MySQL experience carry into the Kotlin REST API goal, or set up your own learning profile. Core planning and the built-in pass checks work without a model or account.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Play **Night Mail** to sort three envelopes against Dot. Choose **Repair Dot’s sorter** to trace the Kotlin bug. You can also go straight to **Learning workspace**. Choose a project goal and the skills you already use to build a personal plan. Core planning and the built-in pass checks work without a model or account.
 
 The app listens on loopback. It stores profiles, scope choices and progress in the ignored `data/` directory and associates them with a browser cookie that refreshes with use. Reopen the same address in the same browser within 90 days to resume. Use `PORT` to pick a different port or `RELAY_DATA` to pick a different state directory.
 
